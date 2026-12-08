@@ -84,6 +84,7 @@ public class ApplicationService {
         Team team = teamService.getTeamByName(teamName);
         request.setTeamId(team.getId());
         serviceValidator.validate(request);
+        serviceValidator.validateDataPerimeterAvailable(request, null);
         // after validate(), so tags outside the configured list are rejected with the validator's message
         request.setInformationClassification(legacyComplianceTypesEnabled
                 ? LegacyComplianceClassification.resolve(request.getComplianceTypes(), request.getInformationClassification())

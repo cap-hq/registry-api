@@ -31,7 +31,6 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
 
     private static final String PERMISSION_CREATE = "create";
     private static final String PERMISSION_UPDATE = "update";
-    private static final String PERMISSION_DELETE = "delete";
     private static final String PERMISSION_MODIFY_COMPLIANCE_TYPE = "modify-compliance-type";
     private static final String PERMISSION_MODIFY_INFORMATION_CLASSIFICATION = "modify-information-classification";
     private static final String PERMISSION_MODIFY_PRIORITY = "modify-priority";
@@ -39,12 +38,17 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     private static final String PERMISSION_RUN = "run";
     private static final String PERMISSION_MODIFY_EMAIL_LIST = "modify_email_list";
     private static final String PERMISSION_MODIFY_SLACK_CHANNEL = "modify-slack-channel";
+    private static final String PERMISSION_MODIFY_PAGING_CHANNELS = "modify-paging-channels";
     private static final String PERMISSION_SYNC_CHANGE_EVENT = "sync-change-event";
     private static final String PERMISSION_MODIFY_AI_ENABLED = "modify-ai-enabled";
+    static final String PERMISSION_DELETE = "delete";
+    static final String PERMISSION_ANY_TEAM_ROLE = "any-team-role";
+    static final List<TeamMemberRole> ALL_TEAM_ROLES =
+            List.of(TeamMemberRole.OWNER, TeamMemberRole.MEMBER, TeamMemberRole.VIEWER);
 
+    static final String TARGET_TEAM_MEMBER = "TeamMember";
     private static final String TARGET_APPLICATION = "Application";
     private static final String TARGET_TEAM = "Team";
-    private static final String TARGET_TEAM_MEMBER = "TeamMember";
     private static final String TARGET_MEMBER = "Member";
     private static final String TARGET_APPLICATION_TRANSFER = "ApplicationTransfer";
     private static final String TARGET_AUTH_CLIENT = "AuthClient";
@@ -92,10 +96,14 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
                 isAuthorized = authorizeModifyAEmailListPermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
             } else if (PERMISSION_MODIFY_SLACK_CHANNEL.equalsIgnoreCase((String) permission)) {
                 isAuthorized = authorizeModifySlackChannelPermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
+            } else if (PERMISSION_MODIFY_PAGING_CHANNELS.equalsIgnoreCase((String) permission)) {
+                isAuthorized = authorizeModifyPagingChannelsPermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
             } else if (PERMISSION_SYNC_CHANGE_EVENT.equalsIgnoreCase((String) permission)) {
                 isAuthorized = authorizeSyncChangeEventPermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
             } else if (PERMISSION_MODIFY_AI_ENABLED.equalsIgnoreCase((String) permission)) {
                 isAuthorized = authorizeModifyAiEnabledPermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
+            } else if (PERMISSION_ANY_TEAM_ROLE.equalsIgnoreCase((String) permission)) {
+                isAuthorized = authorizeAnyTeamRolePermission(targetType, idKey, memberIdOrNonUserId, isNonUser);
             }
 
         }
@@ -312,7 +320,7 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
      * <ul>
      * <li>APPLICATION          - Team OWNER & MEMBER role can delete an application
      * <li>TEAM                 - Team OWNER role can delete a team
-     * <li>TEAM-MEMBER          - Team OWNER can remove a team member
+     * <li>TEAM-MEMBER          - Team OWNER can remove a team member (members may remove themselves, see ANY-TEAM-ROLE)
      * <li>MEMBER               - The individual member has full authority to their own member data.
      * <li>APPLICATION-TRANSFER - No one (currently) can delete a transfer application
      * <li>AUTH-CLIENT          - Team OWNER can delete an auth client
@@ -335,6 +343,22 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
         return isAuthorized;
     }
 
+    /**
+     * ANY-TEAM-ROLE
+     * <ul>
+     * <li>TEAM-MEMBER - Grants when the calling user holds any role (OWNER, MEMBER, VIEWER) on the team.
+     *                   Non-user clients are always denied.
+     * </ul>
+     * This is a membership check only; on its own it does NOT authorize removing anyone. Leave-team combines it with
+     * a self check on the resolved target member in {@link TeamMemberAuthorization}.
+     */
+    private <T, E> boolean authorizeAnyTeamRolePermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser) {
+        if (isNonUser || !TARGET_TEAM_MEMBER.equalsIgnoreCase(targetType)) {
+            return false;
+        }
+        return verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, ALL_TEAM_ROLES);
+    }
+
     private <T, E> boolean authorizeModifyAEmailListPermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser) {
         var isAuthorized = false;
         if (isNonUser) {
@@ -351,6 +375,21 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     }
 
     private <T, E> boolean authorizeModifySlackChannelPermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser) {
+        var isAuthorized = false;
+        if (isNonUser) {
+            isAuthorized = false;
+        }
+        else if (TARGET_TEAM.equalsIgnoreCase(targetType)) {
+            if (idKey == null){
+                isAuthorized = true;
+            } else {
+                isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, List.of(TeamMemberRole.OWNER));
+            }
+        }
+        return isAuthorized;
+    }
+
+    private <T, E> boolean authorizeModifyPagingChannelsPermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser) {
         var isAuthorized = false;
         if (isNonUser) {
             isAuthorized = false;

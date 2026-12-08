@@ -66,6 +66,10 @@ public class ApplicationServiceValidator {
     @Value("${app.application.external-id.docs-url}")
     String updateExternalIdDocsUrl;
 
+    // the initializer keeps RESTRICTED hidden wherever Spring does not inject the property
+    @Value("${app.data-perimeter.restricted-enabled:false}")
+    boolean restrictedDataPerimeterEnabled = false;
+
     private Pattern externalIdOwnerTitlePattern;
     private Pattern namePattern;
 
@@ -154,6 +158,7 @@ public class ApplicationServiceValidator {
             throw new BadRequestException(ExceptionReason.APPLICATION_TEAM_TRANSFER_REQUIRED);
         }
         this.validateCloudTenantChange(request, entity);
+        this.validateDataPerimeterAvailable(request, entity);
         this.validateDataPerimeterChange(request, entity);
         if (entity.getExternalId() != null) {
             if (StringUtils.isBlank(request.getExternalId())) {
@@ -315,6 +320,17 @@ public class ApplicationServiceValidator {
                 throw new BadRequestException(ExceptionReason.APPLICATION_CLOUD_TENANT_RESOURCE_CONSTRAINT,
                         String.format(ExceptionReason.APPLICATION_CLOUD_TENANT_RESOURCE_CONSTRAINT.label, e.getReason()));
             }
+        }
+    }
+
+    /**
+     * RESTRICTED is not offered for new selections unless enabled. An application that already has it keeps it, so an update
+     * that leaves the perimeter alone still goes through.
+     */
+    public void validateDataPerimeterAvailable(Application request, ApplicationEntity entity) throws ApiException {
+        if (!restrictedDataPerimeterEnabled && request.getDataPerimeter() == DataPerimeter.RESTRICTED
+                && (entity == null || entity.getDataPerimeter() != DataPerimeter.RESTRICTED)) {
+            throw new BadRequestException(ExceptionReason.APPLICATION_DATA_PERIMETER_UNAVAILABLE);
         }
     }
 

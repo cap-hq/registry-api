@@ -46,7 +46,7 @@ public class MemberRollupService extends AbstractRollupService {
 
     public PaginatedMemberRollupResponse getMemberRollup(PaginationInput paginationInput, MemberSearchFilter filter) {
         log.debug("memberRollup for filter[{}]", filter);
-        return filter == null || Optional.ofNullable(filter.getAppRegistryMembersOnly()).orElse(true) ?
+        return filter == null || Optional.ofNullable(filter.getRegistryMembersOnly()).orElse(true) ?
                 getMemberRollupFromRegistry(paginationInput, filter) : getMemberRollupFromUser(paginationInput, filter);
     }
 
@@ -66,7 +66,7 @@ public class MemberRollupService extends AbstractRollupService {
     MemberRollupView createRollupFromRegistry(MemberView memberView) {
         MemberRollupView rollupView = mapper.toDto(memberView);
         rollupView.setManagers(rollupService.getMemberManagers(memberView));
-        rollupView.setAppRegistryMember(true);
+        rollupView.setRegistryMember(true);
         postMapperDecoration(rollupView);
         return rollupView;
     }
@@ -95,7 +95,7 @@ public class MemberRollupService extends AbstractRollupService {
         Long registryId = externalIdToRegistryIdMap.get(memberView.getExternalId());
         if (registryId != null) {
             rollupView.setId(registryId);
-            rollupView.setAppRegistryMember(true);
+            rollupView.setRegistryMember(true);
         }
         postMapperDecoration(rollupView);
         return rollupView;
@@ -148,22 +148,22 @@ public class MemberRollupService extends AbstractRollupService {
     UserSearchFilter buildUserSearchFilter(UserSearchType searchType, String singleSearchValue, List<String> multiSearchValues, int searchLimit) {
         List<String> filterValues = combineFilterValues(singleSearchValue, multiSearchValues);
         if (filterValues.size() > searchLimit) {
-            throw new BadRequestException(FILTER_REQUEST_NON_APPREG_LIMIT,
-                    String.format(FILTER_REQUEST_NON_APPREG_LIMIT.label, searchLimit));
+            throw new BadRequestException(FILTER_REQUEST_NON_REGISTRY_LIMIT,
+                    String.format(FILTER_REQUEST_NON_REGISTRY_LIMIT.label, searchLimit));
         }
         return UserSearchFilter.builder().searchType(searchType).searchValues(filterValues).build();
     }
 
     private void validatePageSize(int pageSize, int limit) {
         if (pageSize > limit) {
-            throw new BadRequestException(ExceptionReason.FILTER_PAGE_SIZE_NON_APPREG_LIMIT,
-                    String.format(ExceptionReason.FILTER_PAGE_SIZE_NON_APPREG_LIMIT.label, limit));
+            throw new BadRequestException(ExceptionReason.FILTER_PAGE_SIZE_NON_REGISTRY_LIMIT,
+                    String.format(ExceptionReason.FILTER_PAGE_SIZE_NON_REGISTRY_LIMIT.label, limit));
         }
     }
 
     private void validatePageNumber(int pageNumber) {
         if (pageNumber > 1) {
-            throw new BadRequestException(ExceptionReason.FILTER_PAGE_NON_APPREG_LIMIT);
+            throw new BadRequestException(ExceptionReason.FILTER_PAGE_NON_REGISTRY_LIMIT);
         }
     }
 

@@ -3,9 +3,6 @@
 
 package com.cvshealth.cap.registry.auth.federation;
 
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
 import com.cvshealth.cap.registry.auth.config.AuthorizeUrlConfig;
 import com.cvshealth.cap.registry.auth.config.RefreshTokenConfig;
 import com.cvshealth.cap.registry.auth.config.RegisteredClientConfig;
@@ -21,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.cvshealth.cap.registry.auth.oauth.CustomJdbcOauth2AuthorizationService;
 import com.cvshealth.cap.registry.auth.oauth.CustomJdbcOauth2AuthorizationService.SessionWindow;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -344,7 +340,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
     }
 
     @Test
-    public void populateAccessTokenClaims_forAppReg_withUser() {
+    public void populateAccessTokenClaims_forRegistry_withUser() {
         // given
         CustomScopeType scopeType = CustomScopeType.REGISTRY;
 
@@ -372,7 +368,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
     }
 
     @Test
-    public void getRegistryClaims_forAppReg_withUser() {
+    public void getRegistryClaims_forRegistry_withUser() {
         // given
         CustomScopeType scopeType = CUSTOM_SCOPE_TYPE;
         String externalId = "external-id";
@@ -441,73 +437,6 @@ public class FederatedIdentityIdTokenCustomizerTests {
         assertThat(customScope).isEqualTo(customAuthorizationScopes.get(1));
     }
 
-    @Test
-    public void getCustomAuthorizationScope_legacyScopeName() {
-        // given - OPA is the default, so a match can't come from the default fallback
-        List<CustomScope> customAuthorizationScopes = List.of(
-                CustomScope.builder().scopeType(OPEN_POLICY_AGENT).defaultScope(true).build(),
-                CustomScope.builder().scopeType(REGISTRY).defaultScope(false).build()
-        );
-
-        FederatedIdentityIdTokenCustomizer tokenCustomizer = new FederatedIdentityIdTokenCustomizer(
-                registryService, clientService, registeredClientConfig,
-                customAuthorizationScopes, null, Collections.emptyList(), clientScopeStats, auditService, Collections.emptyMap(), eventPublisher, refreshTokenConfig(1440L), 30L, null);
-
-        // when / then
-        assertThat(tokenCustomizer.getCustomAuthorizationScope(Set.of("App.AppReg"))).isEqualTo(customAuthorizationScopes.get(1));
-        assertThat(tokenCustomizer.getCustomAuthorizationScope(Set.of("App.Registry"))).isEqualTo(customAuthorizationScopes.get(1));
-    }
-
-    @Test
-    public void getCustomAuthorizationScope_legacyScopeNameWithOpa_keepsConfigOrder() {
-        // given - same order as application-tokens.yml
-        List<CustomScope> customAuthorizationScopes = List.of(
-                CustomScope.builder().scopeType(REGISTRY).defaultScope(true).build(),
-                CustomScope.builder().scopeType(OPEN_POLICY_AGENT).defaultScope(false).build()
-        );
-
-        FederatedIdentityIdTokenCustomizer tokenCustomizer = new FederatedIdentityIdTokenCustomizer(
-                registryService, clientService, registeredClientConfig,
-                customAuthorizationScopes, null, Collections.emptyList(), clientScopeStats, auditService, Collections.emptyMap(), eventPublisher, refreshTokenConfig(1440L), 30L, null);
-
-        // when
-        CustomScope customScope = tokenCustomizer.getCustomAuthorizationScope(Set.of("App.AppReg", "App.OPA"));
-
-        // then
-        assertThat(customScope).isEqualTo(customAuthorizationScopes.get(0));
-    }
-
-    @Test
-    public void logLegacyScopeUse() {
-        // given
-        Logger customizerLogger = (Logger) LoggerFactory.getLogger(FederatedIdentityIdTokenCustomizer.class);
-        ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
-        logAppender.start();
-        customizerLogger.addAppender(logAppender);
-
-        try {
-            // when - none of these request only the legacy name
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", null, Set.of("App.AppReg"));
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", REGISTRY, Collections.emptySet());
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", REGISTRY, Set.of("App.Registry"));
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", REGISTRY, Set.of("App.Registry", "App.AppReg"));
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", OPEN_POLICY_AGENT, Set.of("App.OPA"));
-
-            // then
-            assertThat(logAppender.list.size()).isEqualTo(0);
-
-            // when
-            federatedIdentityIdTokenCustomizer.logLegacyScopeUse("clientId", REGISTRY, Set.of("openid", "App.AppReg"));
-
-            // then
-            assertThat(logAppender.list.size()).isEqualTo(1);
-            assertThat(logAppender.list.get(0).getFormattedMessage())
-                    .isEqualTo("client clientId requested legacy scope App.AppReg, use App.Registry instead");
-        } finally {
-            customizerLogger.detachAppender(logAppender);
-        }
-    }
-
     // --- customize: session_expires_at on authorization_code grant ---
 
     @Test
@@ -544,7 +473,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
 
         // then: DB value used, not iat-derived
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) dbSessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(dbSessionExp.getEpochSecond());
     }
 
     @Test
@@ -584,7 +513,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
         // then: falls back to iat + defaultSessionExpireMinutes
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
         Instant expectedSessionExp = iat.plusSeconds(defaultSessionExpireMinutes * 60);
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) expectedSessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(expectedSessionExp.getEpochSecond());
     }
 
     // --- customize: session_expires_at on refresh token grant ---
@@ -624,7 +553,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
 
         // then
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) sessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(sessionExp.getEpochSecond());
     }
 
     @Test
@@ -749,7 +678,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
         // then: session_expires_at derived from firstIssuedAt, not absent
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
         Instant expectedSessionExp = firstIssuedAt.plusSeconds(defaultSessionExpireMinutes * 60);
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) expectedSessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(expectedSessionExp.getEpochSecond());
     }
 
     // --- customize: session_expires_at for insecure (http://) redirect URIs ---
@@ -793,7 +722,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
         // then: session_expires_at uses the insecure window and exp is capped at that boundary
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
         Instant expectedSessionExp = iat.plusSeconds(insecureSessionExpireMinutes * 60);
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) expectedSessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(expectedSessionExp.getEpochSecond());
         assertThat((Instant) resultClaims.get("exp")).isEqualTo(expectedSessionExp.plusSeconds(accessTokenExpireMinutes * 60));
     }
 
@@ -836,7 +765,7 @@ public class FederatedIdentityIdTokenCustomizerTests {
         // then: session_expires_at derived from firstIssuedAt + insecure window
         Map<String, Object> resultClaims = claimsBuilder.build().getClaims();
         Instant expectedSessionExp = firstIssuedAt.plusSeconds(insecureSessionExpireMinutes * 60);
-        assertThat(resultClaims.get("session_expires_at")).isEqualTo((int) expectedSessionExp.getEpochSecond());
+        assertThat(resultClaims.get("session_expires_at")).isEqualTo(expectedSessionExp.getEpochSecond());
     }
 
     @Test

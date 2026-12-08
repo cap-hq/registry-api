@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 @Data
 @Builder
@@ -36,6 +37,7 @@ public class MemberViewTeam implements IdentifiableEntity, TeamRollupAwareTeamVi
     private String emailList;
     private String slackChannel;
     private String slackChannelName;
+    private Set<String> pagingChannels;
     private String externalName;
     @FeatureFlag("app.team.rollup.enabled")
     private TeamRollupView teamRollup;

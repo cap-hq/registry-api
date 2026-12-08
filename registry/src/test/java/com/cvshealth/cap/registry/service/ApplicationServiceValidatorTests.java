@@ -56,7 +56,9 @@ public class ApplicationServiceValidatorTests {
     private static final int DESCRIPTION_MAX_LENGTH = VALIDATION_CONSTRAINTS.getApplication().getDescription().getMaxLength();
 
     private static final Set<String> MOCK_COMPLIANCE_TYPES = Set.of("PCI", "PII");
-    private static final List<String> MEMBER_JOB_TITLE_LIMIT = List.of("SVP", "Senior Vice President", "EVP", "Executive Vice President");
+    // Mirrors validate-owner-title in application-prod.yml / application-dev.yml. EVP is intentionally excluded:
+    // the rollup still shows EVP managers, but they do not count as the SVP for mismatch email.
+    private static final List<String> MEMBER_JOB_TITLE_LIMIT = List.of("SVP", "Senior Vice President");
     private final List<ApplicationPriority> MOCK_PRIORITIES = List.of(
             new ApplicationPriority(1,"Tier 1 (Mission critical applications)", false),
             new ApplicationPriority(2,"Tier 2 (Business critical applications)", false),
@@ -439,7 +441,7 @@ public class ApplicationServiceValidatorTests {
     }
 
     @Test
-    public void getRollupManager_EVP() {
+    public void getRollupManager_EVP_isNotTreatedAsSvp() {
         // given
         String teamName = "Team-1";
         List<UserView> managers = List.of(UserView.builder().firstName("EVP").lastName("Manager").title("evp,mgr").build());
@@ -450,14 +452,12 @@ public class ApplicationServiceValidatorTests {
         Optional<UserView> manager = validator.getRollupManager(teamName);
 
         // then
-        assertThat(manager.isPresent()).isTrue();
-        assertThat(manager.get().getFirstLastName()).isEqualTo("EVP Manager");
-        assertThat(manager.get().getTitle()).isEqualTo("evp,mgr");
+        assertThat(manager.isEmpty()).isTrue();
         verify(registryRollupService).getTeamRollup(teamName);
     }
 
     @Test
-    public void getRollupManager_ExecutiveVicePresident() {
+    public void getRollupManager_ExecutiveVicePresident_isNotTreatedAsSvp() {
         // given
         String teamName = "Team-1";
         List<UserView> managers = List.of(UserView.builder().firstName("EVP").lastName("Manager").title("Executive Vice President, mgr").build());
@@ -468,9 +468,7 @@ public class ApplicationServiceValidatorTests {
         Optional<UserView> manager = validator.getRollupManager(teamName);
 
         // then
-        assertThat(manager.isPresent()).isTrue();
-        assertThat(manager.get().getFirstLastName()).isEqualTo("EVP Manager");
-        assertThat(manager.get().getTitle()).isEqualTo("Executive Vice President, mgr");
+        assertThat(manager.isEmpty()).isTrue();
         verify(registryRollupService).getTeamRollup(teamName);
     }
 
@@ -514,7 +512,7 @@ public class ApplicationServiceValidatorTests {
         String teamName = "Team-1";
         List<UserView> managers = List.of(
                 UserView.builder().firstName("Unknown").lastName("Manager").title(null).build(),
-                UserView.builder().firstName("EVP").lastName("Manager").title("evp,mgr").build()
+                UserView.builder().firstName("SVP").lastName("Manager").title("svp,mgr").build()
         );
         TeamRollupView team = TeamRollupView.builder().id(1L).name(teamName).managers(managers).build();
         when(registryRollupService.getTeamRollup(teamName)).thenReturn(team);
@@ -524,7 +522,7 @@ public class ApplicationServiceValidatorTests {
 
         // then
         assertThat(manager.isPresent()).isTrue();
-        assertThat(manager.get().getFirstLastName()).isEqualTo("EVP Manager");
+        assertThat(manager.get().getFirstLastName()).isEqualTo("SVP Manager");
     }
 
     @Test
@@ -809,6 +807,30 @@ public class ApplicationServiceValidatorTests {
     }
 
     @Test
+    public void validateExternalId_externalAppSVPMatchesRollup_doesNotSendNotification() {
+        // given
+        validator.validateExternalId = true;
+        validator.updateExternalIdDocsUrl = "updateExternalIdDocsUrl";
+        String teamName = "Team-1";
+        String externalId = "externalId";
+        Application request = Application.builder().teamId(1L).name("app1").externalId(externalId).build();
+        List<UserView> managers = List.of(UserView.builder().firstName("SVP").lastName("Manager").title("SVP,Mgr").build());
+        TeamRollupView teamRollupView = TeamRollupView.builder().id(1L).name(teamName).managers(managers).build();
+        when(registryRollupService.getTeamRollup(teamName)).thenReturn(teamRollupView);
+        ExternalApplication externalApp = ExternalApplication.builder().id(externalId).svp(Person.builder().name("svp manager").build()).build();
+        when(externalApplicationService.getExternalApplication(externalId)).thenReturn(externalApp);
+        when(countAndDurationMetrics.get(METRIC_REGISTRY_VALIDATION_RESULT)).thenReturn(validationCountAndDurationMetricModel);
+        Team team = Team.builder().name(teamName).type(TeamType.SHARED).build();
+
+        // when
+        validator.validateExternalId(request, team);
+
+        // then
+        verifyNoInteractions(notificationService);
+        verify(validationCountAndDurationMetricModel).recordDuration(any(Long.class), any(Attributes.class));
+    }
+
+    @Test
     public void validateCloudTenantChange_ExistingResourcesDoesNotExist() throws ApiException {
         // given
         String appName = "app1";
@@ -940,6 +962,84 @@ public class ApplicationServiceValidatorTests {
 
         assertThat(ex.getReason()).isEqualTo(ExceptionReason.APPLICATION_DATA_PERIMETER_RESOURCE_CONSTRAINT);
         assertThat(ex.getMessage()).contains("Application data perimeter cannot be changed with existing CAP resources");
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_NewApplicationRestricted_ShouldThrowException() {
+        // given
+        Application request = mock(Application.class);
+        when(request.getDataPerimeter()).thenReturn(DataPerimeter.RESTRICTED);
+
+        // when & then
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> validator.validateDataPerimeterAvailable(request, null));
+
+        assertThat(ex.getReason()).isEqualTo(ExceptionReason.APPLICATION_DATA_PERIMETER_UNAVAILABLE);
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_NewApplicationUnrestricted_ShouldSucceed() {
+        // given
+        Application request = mock(Application.class);
+        when(request.getDataPerimeter()).thenReturn(DataPerimeter.UNRESTRICTED);
+
+        // when & then
+        assertThatCode(() -> validator.validateDataPerimeterAvailable(request, null))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_ChangedToRestricted_ShouldThrowException() {
+        // given
+        ApplicationEntity entity = mock(ApplicationEntity.class);
+        when(entity.getDataPerimeter()).thenReturn(DataPerimeter.UNRESTRICTED);
+
+        Application request = mock(Application.class);
+        when(request.getDataPerimeter()).thenReturn(DataPerimeter.RESTRICTED);
+
+        // when & then
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> validator.validateDataPerimeterAvailable(request, entity));
+
+        assertThat(ex.getReason()).isEqualTo(ExceptionReason.APPLICATION_DATA_PERIMETER_UNAVAILABLE);
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_RestrictedKeptOnExistingApplication_ShouldSucceed() {
+        // given
+        ApplicationEntity entity = mock(ApplicationEntity.class);
+        when(entity.getDataPerimeter()).thenReturn(DataPerimeter.RESTRICTED);
+
+        Application request = mock(Application.class);
+        when(request.getDataPerimeter()).thenReturn(DataPerimeter.RESTRICTED);
+
+        // when & then
+        assertThatCode(() -> validator.validateDataPerimeterAvailable(request, entity))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_RestrictedEnabled_NewApplicationRestricted_ShouldSucceed() {
+        // given
+        validator.restrictedDataPerimeterEnabled = true;
+        Application request = Application.builder().dataPerimeter(DataPerimeter.RESTRICTED).build();
+
+        // when & then
+        assertThatCode(() -> validator.validateDataPerimeterAvailable(request, null))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    public void validateDataPerimeterAvailable_RestrictedChangedToUnrestricted_ShouldSucceed() {
+        // given: the stored RESTRICTED value is never consulted, since only selecting RESTRICTED is blocked
+        ApplicationEntity entity = mock(ApplicationEntity.class);
+
+        Application request = mock(Application.class);
+        when(request.getDataPerimeter()).thenReturn(DataPerimeter.UNRESTRICTED);
+
+        // when & then
+        assertThatCode(() -> validator.validateDataPerimeterAvailable(request, entity))
+                .doesNotThrowAnyException();
     }
 
     @Test

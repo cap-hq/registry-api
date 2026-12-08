@@ -201,7 +201,7 @@ public class ApplicationResolverIntegrationTests extends GraphQLTests {
         givenGraphQL(query, MEMBER1_EXTERNAL_ID)
                 .body("data.getApplicationByName.name", is("app11"))
                 .body("data.getApplicationByName.team.name", is("Team-5"))
-                .body("data.getApplicationByName.team.externalName", is("AppReg_Team-5"))
+                .body("data.getApplicationByName.team.externalName", is("Ext_Team-5"))
                 .body("data.getApplicationByName.team.authClients", hasSize(2))
                 .body("data.getApplicationByName.team.authClients[0].clientId", is("client-credentials-flow"))
                 .body("data.getApplicationByName.team.authClients[0].clientVersion", is(1))
@@ -697,7 +697,17 @@ public class ApplicationResolverIntegrationTests extends GraphQLTests {
     }
 
     @Test
-    public void updateApplicationDataPerimeterOwner() {
+    public void createApplicationRestrictedDataPerimeterUnavailable() {
+        TeamEntity team = teamRepository.findAllByNameNormalized(MEMBER1_NORMALIZED_PERSONAL_TEAM_NAME).get(0);
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {createApplication(application: {name: \"newapp\", teamName: \"%s\", dataPerimeter: RESTRICTED, aiEnabled: false}) {id name}}", team.getName()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.APPLICATION_DATA_PERIMETER_UNAVAILABLE.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+    }
+
+    @Test
+    public void updateApplicationRestrictedDataPerimeterUnavailable() {
         TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).build();
         teamRepository.save(team);
         ApplicationEntity entity = ApplicationEntity.builder().name("app").teamId(team.getId()).dataPerimeter(DataPerimeter.UNRESTRICTED).build();
@@ -712,16 +722,36 @@ public class ApplicationResolverIntegrationTests extends GraphQLTests {
                 team.getName()));
 
         givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.APPLICATION_DATA_PERIMETER_UNAVAILABLE.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+    }
+
+    @Test
+    public void updateApplicationDataPerimeterOwner() {
+        TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).build();
+        teamRepository.save(team);
+        ApplicationEntity entity = ApplicationEntity.builder().name("app").teamId(team.getId()).dataPerimeter(DataPerimeter.RESTRICTED).build();
+        entity = applicationRepository.save(entity);
+
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.OWNER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .build());
+        externalResourceWiremockTestHelper.registerEmptyMocks(entity.getName());
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateApplication(application: {name: \"app\", teamName: \"%s\", dataPerimeter: UNRESTRICTED}) {id name dataPerimeter}}",
+                team.getName()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
                 .body("data.updateApplication.id", notNullValue())
                 .body("data.updateApplication.name", equalTo("app"))
-                .body("data.updateApplication.dataPerimeter", equalTo(DataPerimeter.RESTRICTED.toString()));
+                .body("data.updateApplication.dataPerimeter", equalTo(DataPerimeter.UNRESTRICTED.toString()));
     }
 
     @Test
     public void updateApplicationDataPerimeterMember() {
         TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).build();
         teamRepository.save(team);
-        ApplicationEntity entity = ApplicationEntity.builder().name("app").teamId(team.getId()).dataPerimeter(DataPerimeter.UNRESTRICTED).build();
+        ApplicationEntity entity = ApplicationEntity.builder().name("app").teamId(team.getId()).dataPerimeter(DataPerimeter.RESTRICTED).build();
         entity = applicationRepository.save(entity);
 
         teamMemberRepository.save(TeamMemberEntity.builder()
@@ -734,13 +764,13 @@ public class ApplicationResolverIntegrationTests extends GraphQLTests {
                 .id(TeamMemberId.builder().teamId(team.getId()).memberId(otherMember.getId()).build())
                 .build());
         externalResourceWiremockTestHelper.registerEmptyMocks(entity.getName());
-        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateApplication(application: {name: \"app\", teamName: \"%s\", dataPerimeter: RESTRICTED}) {id name dataPerimeter}}",
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateApplication(application: {name: \"app\", teamName: \"%s\", dataPerimeter: UNRESTRICTED}) {id name dataPerimeter}}",
                 team.getName()));
 
         givenGraphQL(query, MEMBER2_EXTERNAL_ID)
                 .body("data.updateApplication.id", notNullValue())
                 .body("data.updateApplication.name", equalTo("app"))
-                .body("data.updateApplication.dataPerimeter", equalTo(DataPerimeter.RESTRICTED.toString()));
+                .body("data.updateApplication.dataPerimeter", equalTo(DataPerimeter.UNRESTRICTED.toString()));
     }
 
     @Test

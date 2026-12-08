@@ -1,0 +1,21 @@
+meta {
+  name: GET actuator health
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{registryUrl}}/actuator/health/liveness
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  Public liveness probe. The aggregate `/actuator/health` requires a JWT or `X-Api-Secret`.
+}

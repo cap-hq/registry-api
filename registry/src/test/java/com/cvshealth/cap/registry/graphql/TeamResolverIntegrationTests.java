@@ -184,6 +184,17 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
     }
 
     @Test
+    public void getTeamWithPagingChannels() {
+        TeamEntity entity = TeamEntity.builder().name("Team1").nameNormalized("team1").type(TeamType.PERSONAL).pagingChannels(List.of("xmatters", "goalert")).build();
+        entity = teamRepository.save(entity);
+        GraphQLQuery query = new GraphQLQuery(String.format("query {getTeam(id: \"%s\") {id name pagingChannels}}", entity.getId()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("data.getTeam.id", is(entity.getId().intValue()))
+                .body("data.getTeam.pagingChannels", containsInAnyOrder("xmatters", "goalert"));
+    }
+
+    @Test
     public void getTeamNoAuth() {
         TeamEntity entity = TeamEntity.builder().name("Team1").nameNormalized("team1").type(TeamType.PERSONAL).build();
         entity = teamRepository.save(entity);
@@ -212,6 +223,17 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
                 .body("data.getTeamByName.description", is("the team"))
                 .body("data.getTeamByName.emailList", is(entity.getEmailList()));
 
+    }
+
+    @Test
+    public void getTeamByNameWithPagingChannels() {
+        TeamEntity entity = TeamEntity.builder().name("Team1").nameNormalized("team1").type(TeamType.PERSONAL).pagingChannels(List.of("xmatters")).build();
+        entity = teamRepository.save(entity);
+        GraphQLQuery query = new GraphQLQuery(String.format("query {getTeamByName(name: \"%s\") {id name pagingChannels}}", entity.getName()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("data.getTeamByName.id", is(entity.getId().intValue()))
+                .body("data.getTeamByName.pagingChannels", is(List.of("xmatters")));
     }
 
     @Test
@@ -259,6 +281,26 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
                 .body("data.createTeam.id", is(not(emptyString())))
                 .body("data.createTeam.description", is("the team"))
                 .body("data.createTeam.externalName", is("Registry_newteam"));
+    }
+
+    @Test
+    public void createTeamWithPagingChannels() {
+        GraphQLQuery query = new GraphQLQuery(String.format(
+                "mutation {createTeam(team: {name: \"newteam\", type: %s, pagingChannels: [\"xmatters\"]}) {id name pagingChannels}}", TeamType.SHARED));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("data.createTeam.name", is("newteam"))
+                .body("data.createTeam.pagingChannels", is(List.of("xmatters")));
+    }
+
+    @Test
+    public void createTeamWithInvalidPagingChannel_returnsError() {
+        GraphQLQuery query = new GraphQLQuery(String.format(
+                "mutation {createTeam(team: {name: \"newteam\", type: %s, pagingChannels: [\"bogus\"]}) {id name}}", TeamType.SHARED));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
     }
 
     @Test
@@ -466,6 +508,72 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
                 .id(TeamMemberId.builder().teamId(team.getId()).memberId(member2.getId()).build())
                 .build());
         GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateTeam(team: {name: \"%s\", type: %s}) {id name}}",
+                team.getName(), team.getType()));
+
+        givenGraphQL(query, MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    @Test
+    public void updateTeamOmittingPagingChannels_keepsStoredList() {
+        TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).pagingChannels(List.of("xmatters")).build();
+        teamRepository.save(team);
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.OWNER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .build());
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateTeam(team: {name: \"%s\", type: %s}) {id name pagingChannels}}",
+                team.getName(), team.getType()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("data.updateTeam.pagingChannels", is(List.of("xmatters")));
+    }
+
+    @Test
+    public void updateTeamByOwner_withEmptyPagingChannels_clearsIt() {
+        TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).pagingChannels(List.of("xmatters")).build();
+        teamRepository.save(team);
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.OWNER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .build());
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateTeam(team: {name: \"%s\", type: %s, pagingChannels: []}) {id name pagingChannels}}",
+                team.getName(), team.getType()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("data.updateTeam.pagingChannels", is(empty()));
+    }
+
+    @Test
+    public void updateTeamWithInvalidPagingChannel_returnsError() {
+        TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).build();
+        teamRepository.save(team);
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.OWNER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .build());
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateTeam(team: {name: \"%s\", type: %s, pagingChannels: [\"bogus\"]}) {id name}}",
+                team.getName(), team.getType()));
+
+        givenGraphQL(query, MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+    }
+
+    @Test
+    public void updateTeamByMember_changingPagingChannels_unauthorized() {
+        TeamEntity team = TeamEntity.builder().name("team-1").nameNormalized("team1").type(TeamType.SHARED).pagingChannels(List.of("xmatters")).build();
+        teamRepository.save(team);
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.OWNER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .build());
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .role(TeamMemberRole.MEMBER)
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member2.getId()).build())
+                .build());
+        GraphQLQuery query = new GraphQLQuery(String.format("mutation {updateTeam(team: {name: \"%s\", type: %s, pagingChannels: [\"goalert\"]}) {id name pagingChannels}}",
                 team.getName(), team.getType()));
 
         givenGraphQL(query, MEMBER2_EXTERNAL_ID)
@@ -861,8 +969,9 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
                 .id(TeamMemberId.builder().teamId(team.getId()).memberId(member.getId()).build())
                 .role(TeamMemberRole.MEMBER).build());
         GraphQLQuery query = new GraphQLQuery(String.format("mutation {deleteTeamMemberByExternalAlias(teamName: \"%s\" externalAlias: \"%s\")}",
-                team.getName(), member.getExternalAlias()));
+                team.getName(), member1.getExternalAlias()));
 
+        // a MEMBER may remove themselves, but not another team member
         givenGraphQL(query, member.getExternalId())
                 .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
                 .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
@@ -896,11 +1005,226 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
                 .id(TeamMemberId.builder().teamId(team.getId()).memberId(member.getId()).build())
                 .role(TeamMemberRole.MEMBER).build());
         GraphQLQuery query = new GraphQLQuery(String.format("mutation {deleteTeamMemberByExternalId(teamName: \"%s\" externalId: \"%s\")}",
-                team.getName(), member.getExternalId()));
+                team.getName(), member1.getExternalId()));
 
+        // a MEMBER may remove themselves, but not another team member
         givenGraphQL(query, member.getExternalId())
                 .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
                 .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    private TeamEntity saveSharedTeamWithRoles(TeamMemberRole member1Role, TeamMemberRole member2Role) {
+        return saveTeamWithRoles(TeamType.SHARED, member1Role, member2Role);
+    }
+
+    private TeamEntity saveTeamWithRoles(TeamType type, TeamMemberRole member1Role, TeamMemberRole member2Role) {
+        var team = teamRepository.save(TeamEntity.builder().name("Team1").nameNormalized("team1").type(type).build());
+        teamMemberRepository.save(TeamMemberEntity.builder()
+                .id(TeamMemberId.builder().teamId(team.getId()).memberId(member1.getId()).build())
+                .role(member1Role).build());
+        if (member2Role != null) {
+            teamMemberRepository.save(TeamMemberEntity.builder()
+                    .id(TeamMemberId.builder().teamId(team.getId()).memberId(member2.getId()).build())
+                    .role(member2Role).build());
+        }
+        return team;
+    }
+
+    private boolean isOnTeam(TeamEntity team, Member member) {
+        return teamMemberRepository.findById(TeamMemberId.builder().teamId(team.getId()).memberId(member.getId()).build()).isPresent();
+    }
+
+    private GraphQLQuery deleteByExternalIdQuery(TeamEntity team, String externalId) {
+        return new GraphQLQuery(String.format("mutation {deleteTeamMemberByExternalId(teamName: \"%s\" externalId: \"%s\")}",
+                team.getName(), externalId));
+    }
+
+    private GraphQLQuery deleteByExternalAliasQuery(TeamEntity team, String externalAlias) {
+        return new GraphQLQuery(String.format("mutation {deleteTeamMemberByExternalAlias(teamName: \"%s\" externalAlias: \"%s\")}",
+                team.getName(), externalAlias));
+    }
+
+    // AC1
+    @Test
+    public void deleteTeamMemberByExternalIdSelfAsMember() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER2_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalId", is(true));
+        assertThat(isOnTeam(team, member2)).isFalse();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfAsMember() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member2.getExternalAlias()), MEMBER2_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalAlias", is(true));
+        assertThat(isOnTeam(team, member2)).isFalse();
+    }
+
+    // AC2
+    @Test
+    public void deleteTeamMemberByExternalIdSelfAsViewer() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.VIEWER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER2_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalId", is(true));
+        assertThat(isOnTeam(team, member2)).isFalse();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfAsViewer() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.VIEWER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member2.getExternalAlias()), MEMBER2_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalAlias", is(true));
+        assertThat(isOnTeam(team, member2)).isFalse();
+    }
+
+    // AC3 (regression)
+    @Test
+    public void deleteTeamMemberByExternalIdSelfAsOwnerWithAnotherOwner() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.OWNER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER1_EXTERNAL_ID), MEMBER1_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalId", is(true));
+        assertThat(isOnTeam(team, member1)).isFalse();
+        assertThat(isOnTeam(team, member2)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfAsOwnerWithAnotherOwner() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.OWNER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member1.getExternalAlias()), MEMBER1_EXTERNAL_ID)
+                .body("data.deleteTeamMemberByExternalAlias", is(true));
+        assertThat(isOnTeam(team, member1)).isFalse();
+        assertThat(isOnTeam(team, member2)).isTrue();
+    }
+
+    // AC4 (regression)
+    @Test
+    public void deleteTeamMemberByExternalIdSelfAsSoleOwner() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER1_EXTERNAL_ID), MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAMMEMBER_ONE_OWNER_REQUIRED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfAsSoleOwner() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, null);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member1.getExternalAlias()), MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAMMEMBER_ONE_OWNER_REQUIRED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalIdOtherAsViewerDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.VIEWER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER1_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalIdOtherAsMemberDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER1_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalIdSelfWhenNotOnTeamDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, null);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER2_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfWhenNotOnTeamDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, null);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member2.getExternalAlias()), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasOtherAsViewerDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.VIEWER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member1.getExternalAlias()), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+    }
+
+    // another member's alias equals the caller's externalId: the alias resolves to that other member, so it is not self-leave
+    @Test
+    public void deleteTeamMemberByExternalAliasMatchingCallerExternalIdDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.MEMBER, TeamMemberRole.OWNER);
+        var member2Entity = memberRepository.findById(member2.getId()).orElseThrow();
+        member2Entity.setExternalAlias(MEMBER1_EXTERNAL_ID);
+        memberRepository.save(member2Entity);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, MEMBER1_EXTERNAL_ID), MEMBER1_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+        assertThat(isOnTeam(team, member1)).isTrue();
+        assertThat(isOnTeam(team, member2)).isTrue();
+    }
+
+    // unknown and known-but-not-self identifiers return the same error, so members can't be enumerated
+    @Test
+    public void deleteTeamMemberByExternalAliasUnknownAliasDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, "no-such-alias"), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalIdUnknownIdWhenNotOnTeamDenied() {
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, null);
+
+        givenGraphQL(deleteByExternalIdQuery(team, "00000000-0000-0000-0000-00000000dead"), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
+    }
+
+    // non-owner passes the self-leave authorization path, then the personal-team rule rejects the change
+    @Test
+    public void deleteTeamMemberByExternalIdSelfFromPersonalTeamRejected() {
+        var team = saveTeamWithRoles(TeamType.PERSONAL, TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalIdQuery(team, MEMBER2_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAMMEMBER_PERSONAL_IMMUTABLE.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+        assertThat(isOnTeam(team, member2)).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMemberByExternalAliasSelfFromPersonalTeamRejected() {
+        var team = saveTeamWithRoles(TeamType.PERSONAL, TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+
+        givenGraphQL(deleteByExternalAliasQuery(team, member2.getExternalAlias()), MEMBER2_EXTERNAL_ID)
+                .body("errors.extensions.reason", hasItem(ExceptionReason.TEAMMEMBER_PERSONAL_IMMUTABLE.toString()))
+                .body("errors.extensions.status", hasItem(HttpStatus.BAD_REQUEST.name()));
+        assertThat(isOnTeam(team, member2)).isTrue();
     }
 
     @Test

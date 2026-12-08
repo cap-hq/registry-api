@@ -52,8 +52,11 @@ public class InputControllerIntegrationTests extends ControllerTests {
                         equalTo(java.util.List.of("RESTRICTED", "CONFIDENTIAL", "PROPRIETARY")))
                 .body("informationClassifications.label",
                         equalTo(java.util.List.of("Restricted", "Confidential", "Proprietary")))
-                .body("dataPerimeters.name", equalTo(java.util.List.of("RESTRICTED", "UNRESTRICTED")))
-                .body("dataPerimeters.label", equalTo(java.util.List.of("Restricted", "Unrestricted")))
+                .body("dataPerimeters.name", equalTo(java.util.List.of("UNRESTRICTED")))
+                .body("dataPerimeters.label", equalTo(java.util.List.of("Unrestricted")))
+                .body("pagingChannels", hasSize(2))
+                .body("pagingChannels.name", equalTo(java.util.List.of("xmatters", "goalert")))
+                .body("pagingChannels.label", equalTo(java.util.List.of("xMatters", "GoAlert")))
                 .body("applicationPriorities", hasSize(5))
                 .body("slackBotApp", equalTo("Registry-TEST"))
                 .body("clouds", hasSize(2))

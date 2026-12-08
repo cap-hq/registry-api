@@ -105,7 +105,7 @@ public class MemberRollupServiceTests {
         assertThat(memberRollups).hasSize(1);
         MemberRollupView memberRollupView = memberRollups.get(0);
         assertThat(memberRollupView.getExternalId()).isEqualTo("1234");
-        assertThat(memberRollupView.isAppRegistryMember()).isTrue();
+        assertThat(memberRollupView.isRegistryMember()).isTrue();
         assertThat(memberRollupView.getManagers()).hasSize(1);
         assertThat(memberRollupView.getManagers().get(0).getExternalAlias()).isEqualTo("C12345");
 
@@ -137,7 +137,7 @@ public class MemberRollupServiceTests {
                 .email("bob@no-reply.com")
                 .externalAlias("C12345")
                 .build()));
-        MemberSearchFilter filter = MemberSearchFilter.builder().appRegistryMembersOnly(true).build();
+        MemberSearchFilter filter = MemberSearchFilter.builder().registryMembersOnly(true).build();
 
         // when
         PaginatedMemberRollupResponse response = memberRollupService.getMemberRollup(paginationInput, filter);
@@ -152,7 +152,7 @@ public class MemberRollupServiceTests {
         assertThat(memberRollups).hasSize(1);
         MemberRollupView memberRollupView = memberRollups.get(0);
         assertThat(memberRollupView.getExternalId()).isEqualTo("1234");
-        assertThat(memberRollupView.isAppRegistryMember()).isTrue();
+        assertThat(memberRollupView.isRegistryMember()).isTrue();
         assertThat(memberRollupView.getManagers()).hasSize(1);
         assertThat(memberRollupView.getManagers().get(0).getExternalAlias()).isEqualTo("C12345");
 
@@ -186,7 +186,7 @@ public class MemberRollupServiceTests {
                 .build()));
         MemberSearchFilter filter = MemberSearchFilter.builder()
                 .email("user1.member1@example.com")
-                .appRegistryMembersOnly(false).build();
+                .registryMembersOnly(false).build();
         User user = new User();
         user.setExternalId(member1.getExternalId());
         user.setEmail(member1.getEmail());
@@ -210,7 +210,7 @@ public class MemberRollupServiceTests {
         assertThat(memberRollups).hasSize(1);
         MemberRollupView memberRollupView = memberRollups.get(0);
         assertThat(memberRollupView.getExternalId()).isEqualTo("1234");
-        assertThat(memberRollupView.isAppRegistryMember()).isFalse();
+        assertThat(memberRollupView.isRegistryMember()).isFalse();
         assertThat(memberRollupView.getManagers()).hasSize(1);
         assertThat(memberRollupView.getManagers().get(0).getExternalAlias()).isEqualTo("C12345");
 
@@ -276,7 +276,7 @@ public class MemberRollupServiceTests {
                         "user9@example.com", "user10@example.com",
                         "user11@example.com"
                 ))
-                .appRegistryMembersOnly(false).build();
+                .registryMembersOnly(false).build();
         when(azureAdUserService.getSearchLimit()).thenReturn(100);
         when(azureAdUserService.getBatchSearchLimit()).thenReturn(10);
 

@@ -8,16 +8,19 @@ import com.cvshealth.cap.registry.config.JwtPropertyConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -76,14 +79,39 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Allow all requests to actuator endpoints
+     * Only the liveness and readiness probes and info are reachable without credentials, so the platform and
+     * monitoring can call them. Every other actuator path, including the aggregate {@code /health} and
+     * {@code /flyway}, requires an admin: the same check as {@code /api/v1/admin}
+     * ({@code hasPermission(null, 'AdminTask', 'run')}). Only a JWT is accepted on this chain; the
+     * {@code X-Api-Secret} header is not.
+     * <p>
+     * The public paths are built from {@code management.endpoints.web.base-path} so they cannot drift from the
+     * actuator configuration.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
-    public SecurityFilterChain actuatorSecurity(HttpSecurity http) throws Exception {
-        return http.securityMatcher(EndpointRequest.toAnyEndpoint())
+    public SecurityFilterChain actuatorSecurity(HttpSecurity http,
+                                                ObjectProvider<PermissionEvaluator> permissionEvaluator,
+                                                @Value("${management.endpoints.web.base-path:/actuator}") String actuatorBasePath)
+            throws Exception {
+        http.securityMatcher(EndpointRequest.toAnyEndpoint())
                 .anonymous(withDefaults())
-                .build();
+                .authorizeHttpRequests(req -> req
+                        .requestMatchers(HttpMethod.GET, publicActuatorPaths(actuatorBasePath)).permitAll()
+                        .anyRequest().access(AdminPermissionAuthorizationManager.of(
+                                permissionEvaluator::getObject, "AdminTask", "run")))
+                .oauth2ResourceServer(oauth2ResourceServer -> oauth2ResourceServer
+                        .authenticationManagerResolver(getAuthenticationManagerResolver()));
+
+        return http.build();
+    }
+
+    static String[] publicActuatorPaths(String actuatorBasePath) {
+        return new String[] {
+                actuatorBasePath + "/health/liveness",
+                actuatorBasePath + "/health/readiness",
+                actuatorBasePath + "/info"
+        };
     }
 
     @Bean
@@ -168,9 +196,12 @@ public class SecurityConfiguration {
 
     @Bean
     @ConditionalOnBean(PermissionEvaluator.class)
-    public MethodSecurityExpressionHandler methodSecurityExpressionHandler(PermissionEvaluator permissionEvaluator) {
+    public MethodSecurityExpressionHandler methodSecurityExpressionHandler(PermissionEvaluator permissionEvaluator,
+                                                                           ApplicationContext applicationContext) {
         DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
         handler.setPermissionEvaluator(permissionEvaluator);
+        // enables @bean references in @PreAuthorize expressions (e.g. @teamMemberAuth)
+        handler.setApplicationContext(applicationContext);
         return handler;
     }
 

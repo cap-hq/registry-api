@@ -4,6 +4,7 @@
 package com.cvshealth.cap.registry.service;
 
 import com.cvshealth.cap.registry.config.SlackClientConfig;
+import com.cvshealth.cap.registry.model.PagingChannel;
 import com.cvshealth.cap.registry.model.DataPerimeter;
 import com.cvshealth.cap.registry.model.InformationClassification;
 import com.cvshealth.cap.registry.model.ValidationConstraints;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -26,10 +28,15 @@ public class DefaultInputService implements InputService {
     private final CloudTenantService cloudTenantService;
     private final SlackClientConfig slackClientConfig;
     private final ValidationConstraints validationConstraints;
+    private final List<PagingChannel> pagingChannels;
 
     // the initializer keeps today's behavior wherever Spring does not inject the property
     @Value("${app.legacy-compliance-types.enabled:true}")
     private boolean legacyComplianceTypesEnabled = true;
+
+    // the initializer keeps RESTRICTED hidden wherever Spring does not inject the property
+    @Value("${app.data-perimeter.restricted-enabled:false}")
+    private boolean restrictedDataPerimeterEnabled = false;
 
     public Map<String, Object> getInputs() {
         Map<String, Object> inputs = new HashMap<>();
@@ -43,12 +50,15 @@ public class DefaultInputService implements InputService {
                 .filter(value -> !legacyComplianceTypesEnabled || value != InformationClassification.PUBLIC)
                 .map(value -> Map.of("name", value.name(), "label", value.getLabel()))
                 .toList());
+        // RESTRICTED is left out unless enabled: ApplicationServiceValidator rejects new selections under the same setting
         inputs.put("dataPerimeters", Arrays.stream(DataPerimeter.values())
+                .filter(value -> restrictedDataPerimeterEnabled || value != DataPerimeter.RESTRICTED)
                 .map(value -> Map.of("name", value.name(), "label", value.getLabel()))
                 .toList());
         inputs.put("applicationPriorities", priorityService.getPriority());
         inputs.put("clouds", cloudTenantService.getCloudTenants());
         inputs.put("slackBotApp", slackClientConfig.getAppName());
+        inputs.put("pagingChannels", pagingChannels);
         // Published as one entity-keyed tree so the wire shape follows the model — see
         // ValidationConstraints#published for why this is a copy.
         inputs.put("validation", validationConstraints.published());

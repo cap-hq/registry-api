@@ -119,7 +119,7 @@ public class AuthClientResolverIntegrationTests extends GraphQLTests {
                 .body("data.getAuthClients.authClients[0].description", is("Sample - auth code flow"))
                 .body("data.getAuthClients.authClients[0].teams", hasSize(1))
                 .body("data.getAuthClients.authClients[0].teams[0].name", is("Team-1"))
-                .body("data.getAuthClients.authClients[0].teams[0].externalName", is("AppReg_Team-1"))
+                .body("data.getAuthClients.authClients[0].teams[0].externalName", is("Ext_Team-1"))
                 .body("data.getAuthClients.authClients[0].teams[0].applications.find {it.name == 'app8'}.priority", is(5))
                 .body("data.getAuthClients.authClients[0].teams[0].applications.find {it.name == 'app8'}.complianceTypes", is(List.of("pci")))
                 .body("data.getAuthClients.authClients[0].teams[0].applications.find {it.name == 'app8'}.informationClassification", is("RESTRICTED"));

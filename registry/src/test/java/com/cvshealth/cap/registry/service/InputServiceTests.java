@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.cvshealth.cap.registry.config.SlackClientConfig;
+import com.cvshealth.cap.registry.model.PagingChannel;
 import com.cvshealth.cap.registry.model.ApplicationPriority;
 import com.cvshealth.cap.registry.model.CloudTenant;
 import com.cvshealth.cap.registry.model.ComplianceType;
@@ -40,6 +41,11 @@ public class InputServiceTests {
                     .build()
     );
 
+    private final List<PagingChannel> pagingChannels = List.of(
+            new PagingChannel("xmatters", "xMatters"),
+            new PagingChannel("goalert", "GoAlert")
+    );
+
     @Mock
     private CloudTenantService cloudTenantService;
     @Mock
@@ -57,7 +63,7 @@ public class InputServiceTests {
     @BeforeEach
     void setUp() {
         service = new DefaultInputService(complianceTypeService, priorityService, cloudTenantService,
-                slackClientConfig, VALIDATION_CONSTRAINTS);
+                slackClientConfig, VALIDATION_CONSTRAINTS, pagingChannels);
     }
 
     @Test
@@ -73,14 +79,14 @@ public class InputServiceTests {
 
         // then
         assertThat(response).isNotNull();
-        assertThat(response.size()).isEqualTo(8);
+        assertThat(response.size()).isEqualTo(9);
         assertThat(response.get("legacyComplianceTypesEnabled")).isEqualTo(true);
         assertThat(response.get("informationClassifications")).isEqualTo(List.of(
                 Map.of("name", "RESTRICTED", "label", "Restricted"),
                 Map.of("name", "CONFIDENTIAL", "label", "Confidential"),
                 Map.of("name", "PROPRIETARY", "label", "Proprietary")));
+        // RESTRICTED is not offered for now
         assertThat(response.get("dataPerimeters")).isEqualTo(List.of(
-                Map.of("name", "RESTRICTED", "label", "Restricted"),
                 Map.of("name", "UNRESTRICTED", "label", "Unrestricted")));
 
         // then validate the compliance types are set
@@ -108,11 +114,29 @@ public class InputServiceTests {
         // then validate slack bot app
         assertThat(response.get("slackBotApp")).isEqualTo("bot-app");
 
+        // then validate the paging channels are set
+        assertThat(response.get("pagingChannels")).isEqualTo(pagingChannels);
+
         // then validate the published validation constraints - one entity-keyed tree, not a key per field
         assertThat(response.keySet()).containsExactlyInAnyOrder("complianceTypes", "applicationPriorities",
                 "clouds", "slackBotApp", "validation", "informationClassifications", "legacyComplianceTypesEnabled",
-                "dataPerimeters");
+                "dataPerimeters", "pagingChannels");
         assertThat(response.get("validation")).isEqualTo(VALIDATION_CONSTRAINTS);
+    }
+
+    @Test
+    public void whenRestrictedDataPerimeterIsEnabled_thenRestrictedIsOffered() {
+        when(complianceTypeService.getComplianceTypes()).thenReturn(complianceTypes);
+        when(priorityService.getPriority()).thenReturn(applicationPriorities);
+        when(slackClientConfig.getAppName()).thenReturn("bot-app");
+        when(cloudTenantService.getCloudTenants()).thenReturn(cloudTenants);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "restrictedDataPerimeterEnabled", true);
+
+        Map<String, Object> response = service.getInputs();
+
+        assertThat(response.get("dataPerimeters")).isEqualTo(List.of(
+                Map.of("name", "RESTRICTED", "label", "Restricted"),
+                Map.of("name", "UNRESTRICTED", "label", "Unrestricted")));
     }
 
     @Test

@@ -6,7 +6,6 @@ package com.cvshealth.cap.registry.graphql;
 import com.cvshealth.cap.registry.model.*;
 import com.cvshealth.cap.registry.service.RegistryService;
 import com.cvshealth.cap.registry.service.CloudTenantService;
-import com.cvshealth.cap.registry.service.TeamMemberService;
 import com.cvshealth.cap.registry.service.TeamService;
 import io.leangen.graphql.annotations.GraphQLEnvironment;
 import io.leangen.graphql.annotations.GraphQLMutation;
@@ -15,7 +14,7 @@ import io.leangen.graphql.annotations.GraphQLQuery;
 import io.leangen.graphql.execution.ResolutionEnvironment;
 import io.leangen.graphql.spqr.spring.annotations.GraphQLApi;
 import jakarta.validation.Valid;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
@@ -23,10 +22,9 @@ import java.util.List;
 
 @Component
 @GraphQLApi
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class TeamResolver {
     private final TeamService teamService;
-    private final TeamMemberService teamMemberService;
     private final RegistryService registryService;
     private final CloudTenantService cloudTenantService;
 
@@ -97,14 +95,14 @@ public class TeamResolver {
         return registryService.updateTeamMemberByExternalId(teamName, externalId, role);
     }
 
-    @GraphQLMutation(name = "deleteTeamMemberByExternalAlias", description = "delete member from team by externalAlias")
-    @PreAuthorize("hasPermission(#teamName, 'TeamMember', 'delete')")
+    @GraphQLMutation(name = "deleteTeamMemberByExternalAlias", description = "delete member from team by externalAlias; team owners may remove any member, any team member may remove themselves (leave team)")
+    @PreAuthorize("@teamMemberAuth.canRemoveTeamMemberByExternalAlias(authentication, #teamName, #externalAlias)")
     public void deleteTeamMemberByExternalAlias(@GraphQLNonNull String teamName, @GraphQLNonNull String externalAlias) {
         registryService.deleteTeamMemberByExternalAlias(teamName, externalAlias);
     }
 
-    @GraphQLMutation(name = "deleteTeamMemberByExternalId", description = "delete member from team by externalId")
-    @PreAuthorize("hasPermission(#teamName, 'TeamMember', 'delete')")
+    @GraphQLMutation(name = "deleteTeamMemberByExternalId", description = "delete member from team by externalId; team owners may remove any member, any team member may remove themselves (leave team)")
+    @PreAuthorize("@teamMemberAuth.canRemoveTeamMemberByExternalId(authentication, #teamName, #externalId)")
     public void deleteTeamMemberByExternalId(@GraphQLNonNull String teamName, @GraphQLNonNull String externalId) {
         registryService.deleteTeamMemberByExternalId(teamName, externalId);
     }

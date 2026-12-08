@@ -66,7 +66,7 @@ public final class SessionExpiryOAuth2RefreshTokenAuthenticationProvider impleme
 
         Instant sessionExpiresAt = sessionWindow.getSessionExpiresAt();
         if (sessionExpiresAt == null) {
-            // Pre-migration fallback: session_expires_at not yet set for this row.
+            // If session expiration cannot be determined, use the first access token issued time plus the configured session window as a fallback.
             // session_expires_at is only ever set for authorization_code rows, so other grants are not session-limited.
             Instant firstIssuedAt = sessionWindow.getFirstAccessTokenIssuedAt();
             if (firstIssuedAt != null

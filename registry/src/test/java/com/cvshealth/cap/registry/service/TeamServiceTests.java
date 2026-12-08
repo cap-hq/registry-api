@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 
 import static com.cvshealth.cap.registry.service.AuthClientTestFixtures.authClient;
 import static com.cvshealth.cap.registry.service.AuthClientTestFixtures.capturedClientIds;
@@ -138,6 +139,84 @@ public class TeamServiceTests {
         assertThat(response).isNotNull();
         assertThat(response.getId()).isEqualTo(id);
         assertThat(response.getEmailList()).isEqualTo(email);
+    }
+
+    @Test
+    public void givenRequest_whenCreateTeam_withPagingChannels_ThenReturnResponse() throws ApiException {
+        // given
+        Long id = new Random().nextLong();
+        Set<String> pagingChannels = Set.of("xmatters");
+        Team team = Team.builder().id(id).name("team-1").pagingChannels(pagingChannels).build();
+        TeamEntity entity = TeamEntity.builder().id(id).pagingChannels(List.of("xmatters")).name("team-1").nameNormalized("team1").build();
+        when(mapper.toEntity(team)).thenReturn(entity);
+        when(repository.save(entity)).thenReturn(entity);
+        when(mapper.toDto(entity)).thenReturn(team);
+
+        // when
+        Team response = service.createTeam(team);
+
+        // then
+        assertThat(response).isNotNull();
+        assertThat(response.getId()).isEqualTo(id);
+        assertThat(response.getPagingChannels()).isEqualTo(pagingChannels);
+
+        verify(auditService).publish(any(AuditEntry.class), any(ChangeEventDetails.class));
+    }
+
+    @Test
+    public void givenRequest_whenUpdateTeam_withPagingChannels_ThenSetsIt() throws ApiException {
+        // given
+        Long id = new Random().nextLong();
+        Set<String> pagingChannels = Set.of("xmatters", "goalert");
+        TeamEntity existingEntity = TeamEntity.builder().id(id).type(TeamType.SHARED).build();
+        when(repository.findById(id)).thenReturn(Optional.of(existingEntity));
+        when(repository.save(existingEntity)).thenReturn(existingEntity);
+        Team team = Team.builder().id(id).type(TeamType.SHARED).pagingChannels(pagingChannels).build();
+        when(mapper.toDto(existingEntity)).thenReturn(team);
+
+        // when
+        Team response = service.updateTeam(team);
+
+        // then
+        assertThat(response).isNotNull();
+        assertThat(response.getPagingChannels()).isEqualTo(pagingChannels);
+        assertThat(existingEntity.getPagingChannels()).containsExactlyInAnyOrderElementsOf(pagingChannels);
+    }
+
+    @Test
+    public void givenRequest_whenUpdateTeam_withNullPagingChannels_ThenKeepsStoredList() throws ApiException {
+        // given
+        Long id = new Random().nextLong();
+        List<String> storedPagingChannels = List.of("xmatters");
+        TeamEntity existingEntity = TeamEntity.builder().id(id).type(TeamType.SHARED).pagingChannels(storedPagingChannels).build();
+        when(repository.findById(id)).thenReturn(Optional.of(existingEntity));
+        when(repository.save(existingEntity)).thenReturn(existingEntity);
+        Team team = Team.builder().id(id).type(TeamType.SHARED).pagingChannels(null).build();
+        when(mapper.toDto(existingEntity)).thenReturn(team);
+
+        // when
+        service.updateTeam(team);
+
+        // then
+        assertThat(existingEntity.getPagingChannels()).isEqualTo(storedPagingChannels);
+    }
+
+    @Test
+    public void givenRequest_whenUpdateTeam_withEmptyPagingChannels_ThenClearsIt() throws ApiException {
+        // given
+        Long id = new Random().nextLong();
+        List<String> storedPagingChannels = List.of("xmatters");
+        TeamEntity existingEntity = TeamEntity.builder().id(id).type(TeamType.SHARED).pagingChannels(storedPagingChannels).build();
+        when(repository.findById(id)).thenReturn(Optional.of(existingEntity));
+        when(repository.save(existingEntity)).thenReturn(existingEntity);
+        Team team = Team.builder().id(id).type(TeamType.SHARED).pagingChannels(Set.of()).build();
+        when(mapper.toDto(existingEntity)).thenReturn(team);
+
+        // when
+        service.updateTeam(team);
+
+        // then
+        assertThat(existingEntity.getPagingChannels()).isEmpty();
     }
 
     @Test

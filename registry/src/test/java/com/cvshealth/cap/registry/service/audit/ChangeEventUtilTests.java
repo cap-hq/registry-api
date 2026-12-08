@@ -591,7 +591,7 @@ public class ChangeEventUtilTests {
         // given
         Team team = Team.builder().id(1L).name("Team1")
                 .type(TeamType.SHARED)
-                .externalName("AppReg_Team1")
+                .externalName("Ext_Team1")
                 .build();
 
         // when
@@ -602,7 +602,7 @@ public class ChangeEventUtilTests {
         assertThat(result.get("id")).isEqualTo(1L);
         assertThat(result.get("name")).isEqualTo("Team1");
         assertThat(result.get("type")).isEqualTo(TeamType.SHARED);
-        assertThat(result.get("externalName")).isEqualTo("AppReg_Team1");
+        assertThat(result.get("externalName")).isEqualTo("Ext_Team1");
     }
 
     @Test

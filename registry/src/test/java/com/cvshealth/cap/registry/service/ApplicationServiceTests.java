@@ -570,6 +570,7 @@ public class ApplicationServiceTests {
         assertThat(application.getPriority()).isEqualTo(defaultPriority.priority);
         verify(validator).validateCloudTenant(request, team);
         verify(validator).validateNewName(request);
+        verify(validator).validateDataPerimeterAvailable(request, null);
         verify(auditService).publish(any(AuditEntry.class), any(ChangeEventDetails.class));
         verifyNoMoreInteractions(teamService);
         verifyNoMoreInteractions(validator);
@@ -608,6 +609,7 @@ public class ApplicationServiceTests {
         assertThat(application.getPriority()).isEqualTo(defaultPriority.priority);
         verify(validator).validateCloudTenant(request, team);
         verify(validator).validateNewName(request);
+        verify(validator).validateDataPerimeterAvailable(request, null);
         verify(auditService).publish(any(AuditEntry.class), any(ChangeEventDetails.class));
         verify(validator).validateExternalId(request, team);
         verifyNoMoreInteractions(teamService);

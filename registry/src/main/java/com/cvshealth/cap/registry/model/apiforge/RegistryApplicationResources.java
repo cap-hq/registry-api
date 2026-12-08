@@ -11,8 +11,8 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * Mirrors the ApiForge {@code AppRegistryApplication} type returned by the
- * {@code appRegistryApplication(name:)} query.
+ * Mirrors the ApiForge {@code RegistryApplication} type returned by the
+ * {@code registryApplication(name:)} query.
  */
 @Data
 @Builder

@@ -42,8 +42,11 @@ public class InputResolverIntegrationTests extends GraphQLTests {
                         is(java.util.List.of("RESTRICTED", "CONFIDENTIAL", "PROPRIETARY")))
                 .body("data.getInputs.informationClassifications.label",
                         is(java.util.List.of("Restricted", "Confidential", "Proprietary")))
-                .body("data.getInputs.dataPerimeters.name", is(java.util.List.of("RESTRICTED", "UNRESTRICTED")))
-                .body("data.getInputs.dataPerimeters.label", is(java.util.List.of("Restricted", "Unrestricted")))
+                .body("data.getInputs.dataPerimeters.name", is(java.util.List.of("UNRESTRICTED")))
+                .body("data.getInputs.dataPerimeters.label", is(java.util.List.of("Unrestricted")))
+                .body("data.getInputs.pagingChannels", hasSize(2))
+                .body("data.getInputs.pagingChannels.name", is(java.util.List.of("xmatters", "goalert")))
+                .body("data.getInputs.pagingChannels.label", is(java.util.List.of("xMatters", "GoAlert")))
                 .body("data.getInputs.complianceTypes[0].name", is("pci"))
                 .body("data.getInputs.complianceTypes[0].label", is("PCI (Credit/Debit Card Info)"))
                 .body("data.getInputs.applicationPriorities", hasSize(5))

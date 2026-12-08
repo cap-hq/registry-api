@@ -45,6 +45,23 @@ spring:
     # newer than the build (e.g. after a rollback) is ignored.
     locations: classpath:db/migration
 
+# Actuator, served under the /auth context path (/auth/actuator/...).
+# Only liveness, readiness and info are public; /info is populated by the Gradle buildInfo() task.
+# ActuatorSecurityConfig requires an admin (bearer token or X-Api-Secret) for every other actuator
+# path, including /health and /flyway.
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - flyway
+
 logging:
   level:
     root: INFO

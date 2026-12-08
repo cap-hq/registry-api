@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
@@ -75,14 +76,39 @@ public class SecurityConfiguration {
     }
 
     /**
-     * Allow all requests to actuator endpoints
+     * Only the liveness and readiness probes and info are reachable without credentials, so the platform and
+     * monitoring can call them. Every other actuator path, including the aggregate {@code /health} (which shows
+     * dependency details), requires an authenticated caller: a JWT from a configured issuer or the
+     * {@code X-Api-Secret} header. This service has no admin role, so authentication is the strongest check
+     * available.
+     * <p>
+     * The public paths are built from {@code management.endpoints.web.base-path} so they cannot drift from the
+     * actuator configuration.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
-    public SecurityFilterChain actuatorSecurity(HttpSecurity http) throws Exception {
-        return http.securityMatcher(EndpointRequest.toAnyEndpoint())
+    public SecurityFilterChain actuatorSecurity(HttpSecurity http,
+                                                @Value("${management.endpoints.web.base-path:/actuator}") String actuatorBasePath)
+            throws Exception {
+        http.securityMatcher(EndpointRequest.toAnyEndpoint())
                 .anonymous(withDefaults())
-                .build();
+                .authorizeHttpRequests(req -> req
+                        .requestMatchers(HttpMethod.GET, publicActuatorPaths(actuatorBasePath)).permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2ResourceServer -> oauth2ResourceServer
+                        .authenticationManagerResolver(getAuthenticationManagerResolver()));
+
+        http.addFilterBefore(new ApiSecretAuthenticationFilter(apiSecret), BasicAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    static String[] publicActuatorPaths(String actuatorBasePath) {
+        return new String[] {
+                actuatorBasePath + "/health/liveness",
+                actuatorBasePath + "/health/readiness",
+                actuatorBasePath + "/info"
+        };
     }
 
     @Bean

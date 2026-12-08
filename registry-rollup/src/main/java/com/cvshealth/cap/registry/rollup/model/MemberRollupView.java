@@ -26,7 +26,7 @@ public class MemberRollupView implements LineOfBusinessAwareRollupView, Serializ
     private String name;
     private String lastName;
     private String firstName;
-    private boolean appRegistryMember;
+    private boolean registryMember;
     private String createUser;
     private Instant createTimestamp;
     private String updateUser;

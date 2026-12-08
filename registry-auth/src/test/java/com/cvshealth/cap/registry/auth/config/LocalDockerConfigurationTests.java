@@ -22,6 +22,9 @@ class LocalDockerConfigurationTests {
 
     private static ConfigurableEnvironment dockerStackEnvironment() {
         var environment = new StandardEnvironment();
+        // Remove the host system environment so SPRING_PROFILES_ACTIVE and similar
+        // local developer settings don't activate additional profiles in this test.
+        environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
         // SystemEnvironmentPropertySource: container env vars bind with relaxed names (SPRING_CLOUD_AZURE_* -> spring.cloud.azure.*).
         environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("container", Map.of(
                 "REGISTRY_API_SECRET", "local-test-secret",

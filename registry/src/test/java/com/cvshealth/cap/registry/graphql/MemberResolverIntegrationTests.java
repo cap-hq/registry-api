@@ -338,7 +338,7 @@ public class MemberResolverIntegrationTests extends GraphQLTests {
         MemberEntity entity = MemberEntity.builder().externalId("external-id").employeeId("1111111").externalAlias(externalAlias).email("email-1@example.com").name("user-1").build();
         entity = memberRepository.save(entity);
         // create new team with member
-        TeamEntity teamEntity = TeamEntity.builder().name("Team-1").nameNormalized("team1").type(TeamType.SHARED).externalName("AppReg_Team-1").build();
+        TeamEntity teamEntity = TeamEntity.builder().name("Team-1").nameNormalized("team1").type(TeamType.SHARED).externalName("Ext_Team-1").build();
         teamEntity = teamRepository.save(teamEntity);
         TeamMemberEntity teamMemberEntity = TeamMemberEntity.builder().id(TeamMemberId.builder().memberId(entity.getId()).teamId(teamEntity.getId()).build()).role(TeamMemberRole.OWNER).build();
         teamMemberRepository.save(teamMemberEntity);
@@ -347,7 +347,7 @@ public class MemberResolverIntegrationTests extends GraphQLTests {
         givenGraphQL(query, MEMBER1_EXTERNAL_ID)
                 .body("data.getMemberByEmail.id", is(entity.getId().intValue()))
                 .body("data.getMemberByEmail.teams.find {it.name == 'Team-1'}.name", is("Team-1"))
-                .body("data.getMemberByEmail.teams.find {it.name == 'Team-1'}.externalName", is("AppReg_Team-1"))
+                .body("data.getMemberByEmail.teams.find {it.name == 'Team-1'}.externalName", is("Ext_Team-1"))
                 .body("data.getMemberByEmail.teams.find {it.name == 'Team-1'}.memberCount", is(1));
     }
 

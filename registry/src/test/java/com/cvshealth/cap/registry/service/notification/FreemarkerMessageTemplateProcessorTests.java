@@ -188,6 +188,7 @@ public class FreemarkerMessageTemplateProcessorTests extends RegistryIntegration
         // then
         assertThat(result).isNotNull();
         assertThat(result).contains("http://localhost:3000");
+        assertThat(result).contains("Receiving this email won't block application deployments.");
     }
 
     @Test
@@ -211,6 +212,7 @@ public class FreemarkerMessageTemplateProcessorTests extends RegistryIntegration
         assertThat(result).isNotNull();
         assertThat(result).doesNotContain("UNDEFINED");
         assertThat(result).doesNotContain("can be found at");
+        assertThat(result).contains("Receiving this email won't block application deployments.");
     }
 
     @Test

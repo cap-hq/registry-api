@@ -32,7 +32,12 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -529,6 +534,88 @@ public class CustomPermissionEvaluatorTests {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
         assertThat(evaluator.hasPermission(auth, teamId, "TeamMember", "create")).isFalse();
+    }
+
+    @Test
+    public void deleteTeamMember_asUser_whenTeamOwner_allowed() {
+        String teamName = "team-a";
+        String externalId = "owner-user";
+        setUserJwt(externalId);
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(3L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(3L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(true);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "delete")).isTrue();
+    }
+
+    @Test
+    public void deleteTeamMember_asUser_whenNotTeamOwner_denied() {
+        String teamName = "team-a";
+        String externalId = "member-user";
+        setUserJwt(externalId);
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(3L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(3L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "delete")).isFalse();
+    }
+
+    @Test
+    public void anyTeamRole_asUser_whenOnTeam_allowed() {
+        String teamName = "team-a";
+        String externalId = "viewer-user";
+        setUserJwt(externalId);
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(7L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(7L), eq(CustomPermissionEvaluator.ALL_TEAM_ROLES))).thenReturn(true);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "any-team-role")).isTrue();
+    }
+
+    @Test
+    public void anyTeamRole_asUser_whenNotOnTeam_denied() {
+        String teamName = "team-a";
+        String externalId = "outsider";
+        setUserJwt(externalId);
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(8L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(8L), eq(CustomPermissionEvaluator.ALL_TEAM_ROLES))).thenReturn(false);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "any-team-role")).isFalse();
+    }
+
+    @Test
+    public void anyTeamRole_asNonUser_denied() {
+        setNonUserJwt("some-client");
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "team-a", "TeamMember", "any-team-role")).isFalse();
+        verify(registryService, never()).verifyTeamAuthClientRoles(anyString(), anyString(), anyList());
+        verify(registryService, never()).verifyTeamMemberRoles(anyString(), anyLong(), anyList());
+    }
+
+    @Test
+    public void anyTeamRole_onNonTeamMemberTarget_denied() {
+        String externalId = "viewer-user";
+        setUserJwt(externalId);
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(7L).build());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "team-a", "Team", "any-team-role")).isFalse();
     }
 
     @Test
@@ -1157,6 +1244,92 @@ public class CustomPermissionEvaluatorTests {
 
         // when
         boolean result = evaluator.hasPermission(auth, teamName, "Team", "modify-ai-enabled");
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    public void modifyPagingChannels_asNonUser_denied() {
+        // given
+        setNonUserJwt("svc-client");
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        // when
+        boolean result = evaluator.hasPermission(auth, "test-team", "Team", "modify-paging-channels");
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    public void modifyPagingChannels_create_nullId_allowed() {
+        // given
+        String externalId = "user123";
+        setJwt(Map.of("externalId", externalId));
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId))
+                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(1L).build());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        // when
+        boolean result = evaluator.hasPermission(auth, null, "Team", "modify-paging-channels");
+
+        // then
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    public void modifyPagingChannels_asTeamOwner_authorized() {
+        // given
+        String externalId = "user123";
+        Long memberId = 1L;
+        String teamName = "test-team";
+        setJwt(Map.of("externalId", externalId));
+
+        TeamViewMember teamMember = TeamViewMember.builder().externalId(externalId).build();
+        TeamView team = TeamView.builder().members(List.of(teamMember)).build();
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+                .thenReturn(true);
+        when(registryService.getMemberByExternalId(externalId))
+                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        // when
+        boolean result = evaluator.hasPermission(auth, teamName, "Team", "modify-paging-channels");
+
+        // then
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    public void modifyPagingChannels_asTeamMember_unauthorized() {
+        // given
+        String externalId = "user123";
+        Long memberId = 1L;
+        String teamName = "test-team";
+        setJwt(Map.of("externalId", externalId));
+
+        TeamViewMember teamMember = TeamViewMember.builder().externalId(externalId).build();
+        TeamView team = TeamView.builder().members(List.of(teamMember)).build();
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+                .thenReturn(false);
+        when(registryService.getMemberByExternalId(externalId))
+                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        // when
+        boolean result = evaluator.hasPermission(auth, teamName, "Team", "modify-paging-channels");
 
         // then
         assertThat(result).isFalse();

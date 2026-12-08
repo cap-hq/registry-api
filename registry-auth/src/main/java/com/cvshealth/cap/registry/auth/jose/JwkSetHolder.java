@@ -80,7 +80,7 @@ public class JwkSetHolder {
         String scopeName = metricPrefix + "." + METRIC_SCOPE_NAME;
         Meter meter = GlobalOpenTelemetry.meterBuilder(scopeName).build();
         meter.gaugeBuilder(metricPrefix + "." + METRIC_REGISTRY_COUNTS)
-                .setDescription(String.format("AppReg Auth gauge counts %s", scopeName))
+                .setDescription(String.format("Registry Auth gauge counts %s", scopeName))
                 .setUnit("number")
                 .buildWithCallback(observableMeasurement -> metricCallback(METRIC_REGISTRY_COUNTS, observableMeasurement));
     }

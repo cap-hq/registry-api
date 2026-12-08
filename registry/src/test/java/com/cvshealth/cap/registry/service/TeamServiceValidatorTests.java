@@ -3,6 +3,7 @@
 
 package com.cvshealth.cap.registry.service;
 
+import com.cvshealth.cap.registry.config.AppTypesConfig;
 import com.cvshealth.cap.registry.config.SlackClientConfig;
 import com.cvshealth.cap.registry.model.Group;
 import com.cvshealth.cap.registry.model.Member;
@@ -28,6 +29,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -40,8 +42,11 @@ public class TeamServiceValidatorTests {
     private static final ValidationConstraints VALIDATION_CONSTRAINTS = ValidationConstraintsFixture.validationConstraints();
     private static final int NAME_MAX_LENGTH = VALIDATION_CONSTRAINTS.getTeam().getName().getMaxLength();
     private static final int NAME_MIN_LENGTH = VALIDATION_CONSTRAINTS.getTeam().getName().getMinLength();
+    private static final Set<String> PAGING_CHANNEL_NAMES = Set.of("xmatters", "goalert");
 
     private TeamServiceValidator validator;
+    @Mock
+    private AppTypesConfig appTypesConfig;
     @Mock
     private SlackService slackService;
     @Mock
@@ -56,7 +61,7 @@ public class TeamServiceValidatorTests {
 
     @BeforeEach
     void setUp() {
-        validator = new TeamServiceValidator(VALIDATION_CONSTRAINTS, azureAdUserService, slackService, slackClientConfig);
+        validator = new TeamServiceValidator(VALIDATION_CONSTRAINTS, azureAdUserService, slackService, slackClientConfig, appTypesConfig);
         validator.init();
     }
 
@@ -426,6 +431,123 @@ public class TeamServiceValidatorTests {
         BadRequestException exception = assertThrows(BadRequestException.class, () -> validator.validateGroupEmail(teamRequest));
         assertThat(exception).isNotNull();
         assertThat(exception.getReason()).isEqualTo(ExceptionReason.TEAM_DISTRIBUTION_LIST_EMAIL_INVALID);
+    }
+
+    @Test
+    public void givenValidSubset_whenValidatePagingChannels_thenNoException() {
+        // given
+        Team request = Team.builder().pagingChannels(Set.of("xmatters")).build();
+        when(appTypesConfig.pagingChannelNames()).thenReturn(PAGING_CHANNEL_NAMES);
+
+        // when/then
+        assertDoesNotThrow(() -> validator.validatePagingChannels(request));
+    }
+
+    @Test
+    public void givenNullPagingChannels_whenValidatePagingChannels_thenNoException() {
+        // given
+        Team request = Team.builder().pagingChannels(null).build();
+
+        // when/then
+        assertDoesNotThrow(() -> validator.validatePagingChannels(request));
+    }
+
+    @Test
+    public void givenEmptyPagingChannels_whenValidatePagingChannels_thenNoException() {
+        // given
+        Team request = Team.builder().pagingChannels(Set.of()).build();
+
+        // when/then
+        assertDoesNotThrow(() -> validator.validatePagingChannels(request));
+    }
+
+    @Test
+    public void givenUnknownPagingChannel_whenValidatePagingChannels_thenThrowException() {
+        // given
+        Team request = Team.builder().pagingChannels(Set.of("unknown-channel")).build();
+        when(appTypesConfig.pagingChannelNames()).thenReturn(PAGING_CHANNEL_NAMES);
+
+        // when/then
+        BadRequestException exception = assertThrows(BadRequestException.class, () -> validator.validatePagingChannels(request));
+        assertThat(exception.getReason()).isEqualTo(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID);
+        assertThat(exception.getMessage()).contains(String.format(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID.label, PAGING_CHANNEL_NAMES));
+    }
+
+    @Test
+    public void givenCreateWithNonEmptyPagingChannels_whenValidateIfPagingChannelsSet_thenTrue() {
+        // given
+        Team request = Team.builder().pagingChannels(Set.of("xmatters")).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, null)).isTrue();
+    }
+
+    @Test
+    public void givenCreateWithNullPagingChannels_whenValidateIfPagingChannelsSet_thenFalse() {
+        // given
+        Team request = Team.builder().pagingChannels(null).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, null)).isFalse();
+    }
+
+    @Test
+    public void givenCreateWithEmptyPagingChannels_whenValidateIfPagingChannelsSet_thenFalse() {
+        // given
+        Team request = Team.builder().pagingChannels(Set.of()).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, null)).isFalse();
+    }
+
+    @Test
+    public void givenUpdateWithNullPagingChannels_whenValidateIfPagingChannelsSet_thenFalse() {
+        // given
+        TeamEntity entity = TeamEntity.builder().pagingChannels(List.of("xmatters")).build();
+        Team request = Team.builder().pagingChannels(null).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, entity)).isFalse();
+    }
+
+    @Test
+    public void givenUpdateWithSameSetDifferentOrder_whenValidateIfPagingChannelsSet_thenFalse() {
+        // given
+        TeamEntity entity = TeamEntity.builder().pagingChannels(List.of("xmatters", "goalert")).build();
+        Team request = Team.builder().pagingChannels(Set.of("goalert", "xmatters")).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, entity)).isFalse();
+    }
+
+    @Test
+    public void givenUpdateWithChangedPagingChannels_whenValidateIfPagingChannelsSet_thenTrue() {
+        // given
+        TeamEntity entity = TeamEntity.builder().pagingChannels(List.of("xmatters")).build();
+        Team request = Team.builder().pagingChannels(Set.of("goalert")).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, entity)).isTrue();
+    }
+
+    @Test
+    public void givenUpdateClearingNonEmptyPagingChannels_whenValidateIfPagingChannelsSet_thenTrue() {
+        // given
+        TeamEntity entity = TeamEntity.builder().pagingChannels(List.of("xmatters")).build();
+        Team request = Team.builder().pagingChannels(Set.of()).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, entity)).isTrue();
+    }
+
+    @Test
+    public void givenUpdateWithNonEmptyPagingChannels_whenEntityListIsNull_whenValidateIfPagingChannelsSet_thenTrue() {
+        // given
+        TeamEntity entity = TeamEntity.builder().pagingChannels(null).build();
+        Team request = Team.builder().pagingChannels(Set.of("xmatters")).build();
+
+        // when/then
+        assertThat(validator.validateIfPagingChannelsSet(request, entity)).isTrue();
     }
 
     private void setMockSecurityContext(String externalId, String email) {

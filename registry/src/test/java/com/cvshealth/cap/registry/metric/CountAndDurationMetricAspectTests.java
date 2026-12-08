@@ -44,12 +44,12 @@ public class CountAndDurationMetricAspectTests {
     private CountAndDurationMetricModel countAndDurationMetricModel;
 
     private final MetricRegistryConfig metricConfig = new MetricRegistryConfig();
-    private final CountAndDurationMetricAspect aspect = new CountAndDurationMetricAspect(metricConfig.countAndDurationMetrics("appreg"));
+    private final CountAndDurationMetricAspect aspect = new CountAndDurationMetricAspect(metricConfig.countAndDurationMetrics("registry"));
 
     @Test
     public void testAroundAdvice_success() throws Throwable {
         // given
-        Map<String, CountAndDurationMetricModel> metrics = metricConfig.countAndDurationMetrics("appreg");
+        Map<String, CountAndDurationMetricModel> metrics = metricConfig.countAndDurationMetrics("registry");
         CountAndDurationMetricAspect aspect = new CountAndDurationMetricAspect(metrics);
 
         when(joinPoint.getSignature()).thenReturn(signature);

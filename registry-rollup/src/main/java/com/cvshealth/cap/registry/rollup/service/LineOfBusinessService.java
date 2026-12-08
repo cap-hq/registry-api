@@ -13,7 +13,6 @@ import com.cvshealth.cap.registry.rollup.model.LineBusinessManagerView;
 import com.cvshealth.cap.registry.rollup.model.LineOfBusinessView;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -29,17 +28,6 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class LineOfBusinessService extends RegistryService {
-    protected static String LEGACY_GRAPHQL_QUERY = """
-        query {
-            getLinesOfBusiness {
-                name
-                description
-                managerExternalId
-                managerName
-            }
-        }
-        """;
-
     protected static String GRAPHQL_QUERY = """
         query {
             getLinesOfBusiness {
@@ -67,40 +55,13 @@ public class LineOfBusinessService extends RegistryService {
             })
     public List<LineBusinessView> getLinesOfBusiness() {
         String query = String.format(GRAPHQL_QUERY);
-        try {
-            return constructGraphQLClient()
-                    .document(query)
-                    .retrieve("getLinesOfBusiness")
-                    .toEntityList(LineBusinessView.class)
-                    .retryWhen(Retry.backoff(3, Duration.of(1, ChronoUnit.SECONDS))
-                            .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) ->
-                                    retrySignal.failure()))
-                    .block();
-        } catch (FieldAccessException e) {
-            log.warn("Failed to fetch lines of business, falling back to legacy data", e);
-            List<LineOfBusinessView> lobs = getLegacyLinesOfBusiness();
-            if (lobs == null) {
-                return null;
-            }
-            return lobs.stream()
-                    .map(lob -> LineBusinessView.builder()
-                            .name(lob.getName())
-                            .description(lob.getDescription())
-                            .managers(List.of(LineBusinessManagerView.builder()
-                                            .managerExternalId(lob.getManagerExternalId())
-                                            .managerName(lob.getManagerName())
-                                            .build()))
-                            .build())
-                    .toList();
-        }
-    }
-
-    private List<LineOfBusinessView> getLegacyLinesOfBusiness() {
-        String query = String.format(LEGACY_GRAPHQL_QUERY);
         return constructGraphQLClient()
                 .document(query)
                 .retrieve("getLinesOfBusiness")
-                .toEntityList(LineOfBusinessView.class)
+                .toEntityList(LineBusinessView.class)
+                .retryWhen(Retry.backoff(3, Duration.of(1, ChronoUnit.SECONDS))
+                        .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) ->
+                                retrySignal.failure()))
                 .block();
     }
 

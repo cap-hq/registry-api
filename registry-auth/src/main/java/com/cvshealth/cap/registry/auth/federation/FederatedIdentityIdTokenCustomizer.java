@@ -147,7 +147,7 @@ public final class FederatedIdentityIdTokenCustomizer implements OAuth2TokenCust
                         }
                     }
                     if (sessionExp != null) {
-                        existingClaims.put("session_expires_at", (int) sessionExp.getEpochSecond());
+                        existingClaims.put("session_expires_at", sessionExp.getEpochSecond());
                         capExpAtSessionBoundary(existingClaims, sessionExp);
                     }
                 } else if (AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())
@@ -160,8 +160,7 @@ public final class FederatedIdentityIdTokenCustomizer implements OAuth2TokenCust
                         Instant sessionExp = sessionWindow.getSessionExpiresAt();
                         if (sessionExp == null
                                 && AuthorizationGrantType.AUTHORIZATION_CODE.equals(authorization.getAuthorizationGrantType())) {
-                            // Pre-migration fallback: session_expires_at column not yet set for this row.
-                            // Mirror the boundary used by SessionExpiryOAuth2RefreshTokenAuthenticationProvider
+                            // If session expiration cannot be determined, mirror the boundary used by SessionExpiryOAuth2RefreshTokenAuthenticationProvider
                             // so scope-extended exp claims are still capped consistently.
                             // session_expires_at is only ever set for authorization_code rows, so other grants are not session-limited.
                             Instant firstIssuedAt = sessionWindow.getFirstAccessTokenIssuedAt();
@@ -170,7 +169,7 @@ public final class FederatedIdentityIdTokenCustomizer implements OAuth2TokenCust
                             }
                         }
                         if (sessionExp != null) {
-                            existingClaims.put("session_expires_at", (int) sessionExp.getEpochSecond());
+                            existingClaims.put("session_expires_at", sessionExp.getEpochSecond());
                             capExpAtSessionBoundary(existingClaims, sessionExp);
                         }
                     }

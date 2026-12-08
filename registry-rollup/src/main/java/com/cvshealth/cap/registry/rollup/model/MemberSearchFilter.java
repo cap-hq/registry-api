@@ -27,6 +27,6 @@ public class MemberSearchFilter {
     private List<String> names;
     private String lastName;
     private List<String> lastNames;
-    private Boolean appRegistryMembersOnly;
+    private Boolean registryMembersOnly;
 }
 

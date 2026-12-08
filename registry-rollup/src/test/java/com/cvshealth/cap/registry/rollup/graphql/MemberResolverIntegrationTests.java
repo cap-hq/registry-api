@@ -34,13 +34,14 @@ public class MemberResolverIntegrationTests extends GraphQLTests {
                     getMemberRollup(
                         paginationInput: { pageSize: 100, pageNumber: 1 }
                         filter: { emails: ["three.tester@example.com", "two.tester@example.com", "one.tester@example.com"],
-                        appRegistryMembersOnly: true
+                        registryMembersOnly: true
                     })
                     {
                         members {
                             name
                             email
                             employeeId
+                            registryMember
                             managers {
                                 displayName
                                 title
@@ -57,6 +58,7 @@ public class MemberResolverIntegrationTests extends GraphQLTests {
 
         givenGraphQL(query, MEMBER1_EXTERNAL_ID)
                 .body("data.getMemberRollup.members", hasSize(3))
+                .body("data.getMemberRollup.members.registryMember", everyItem(is(true)))
                 .body("data.getMemberRollup.totalPageCount", is(1))
                 .body("data.getMemberRollup.totalRecordCount", is(3));
     }
@@ -108,7 +110,7 @@ public class MemberResolverIntegrationTests extends GraphQLTests {
                         .withJsonBody(mockTeamData())));
     }
 
-    private JsonNode mockTeamData() {
+    static JsonNode mockTeamData() {
         String json = """
                 {
                 	"data": {

@@ -26,6 +26,14 @@ server:
 spring:
   application:
     name: registry
+  # Test-only JWT issuer served by a WireMock JWKS endpoint (see ActuatorSecurityIntegrationTests).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          sources:
+            - jwk-set-uri: http://localhost:8784/jwks
+              issuer-uri: http://localhost:8784
   web:
     resources:
       add-mappings: false

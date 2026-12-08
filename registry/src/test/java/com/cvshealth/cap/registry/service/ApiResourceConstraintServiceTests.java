@@ -316,7 +316,7 @@ class ApiResourceConstraintServiceTests {
             return objectMapper.readTree(String.format("""
                     {
                         "data": {
-                            "appRegistryApplication": %s
+                            "registryApplication": %s
                         }
                     }
                     """, payload));

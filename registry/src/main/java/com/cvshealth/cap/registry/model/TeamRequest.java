@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.io.Serializable;
+import java.util.Set;
 
 @AllArgsConstructor
 @NoArgsConstructor
@@ -23,4 +24,5 @@ public class TeamRequest implements Serializable {
     private String description;
     private String emailList;
     private String slackChannel;
+    private Set<String> pagingChannels;
 }

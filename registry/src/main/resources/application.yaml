@@ -107,19 +107,6 @@ graphql:
       connection-check-relaxed: true
       spring-data-compatible: false
 
-# --------------------
-# Api Information
-# --------------------
-info:
-  app:
-    name: registry
-    description: registry spring boot microservice
-    version: 0.0.1-SNAPSHOT
-    encoding: UTF-8
-    java:
-      source: 25
-      target: 25
-
 # Swagger configuration
 springdoc:
   packages-to-scan: com.cvshealth.cap.registry
@@ -134,10 +121,11 @@ springdoc:
 
 # --------------------
 # Actuator
+# /info is populated by the Gradle buildInfo() task. Only liveness, readiness and info are
+# public; SecurityConfiguration#actuatorSecurity requires an admin JWT for every other path,
+# including /health and /flyway.
 # --------------------
 management:
-  security:
-    enabled: false
   endpoint:
     health:
       show-details: always
@@ -199,6 +187,11 @@ app:
         label: PII (Names, Addresses, Phone Numbers)
       - name: restricted-pii
         label: Restricted-PII (SSNs, Gov't ID Numbers) (implies PII)
+    paging-channels:
+      - name: xmatters
+        label: xMatters
+      - name: goalert
+        label: GoAlert
   application-priorities:
     - priority: 1
       label: Tier 1 (Mission critical applications)
@@ -260,6 +253,10 @@ app:
     # is hidden from the API input, informationClassification is authoritative, and the tags are no longer written.
     # The schema is built at startup, so changing this needs a restart.
     enabled: true
+  data-perimeter:
+    # true offers RESTRICTED for new selections and accepts it on create/update. false hides it from the inputs and rejects new
+    # selections; applications that already have it keep it. Set per profile, so prod stays false. Read at startup.
+    restricted-enabled: false
 
   cache:
     redis:
@@ -312,7 +309,7 @@ app:
     client-fetch-size: 100
     team-role: MEMBER
     redirect-uri:
-      allowed-domains:
+      allowed-domains:  # At least one is required; override per environment
         - example.com
       allowed-protocols:
         - https

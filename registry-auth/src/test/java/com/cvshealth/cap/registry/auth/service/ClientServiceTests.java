@@ -456,7 +456,6 @@ public class ClientServiceTests extends RegistryIntegrationTests {
                     OidcScopes.EMAIL,
                     "App.User",
                     "App.Registry",
-                    "App.AppReg",
                     "App.OPA"
                 ));
     }

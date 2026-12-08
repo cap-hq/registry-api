@@ -73,6 +73,9 @@ public class TeamService {
         if (serviceValidator.validateIfSlackChannelSet(request, null)) {
             serviceValidator.validateSlackChannel(request);
         }
+        if (serviceValidator.validateIfPagingChannelsSet(request, null)) {
+            serviceValidator.validatePagingChannels(request);
+        }
         if (TeamType.SHARED == request.getType()) {
             request.setExternalName(externalNamePrefix + request.getName());    // generate external team name
         }
@@ -97,6 +100,9 @@ public class TeamService {
         }
         if (serviceValidator.validateIfSlackChannelSet(request, entity)) {
             serviceValidator.validateSlackChannel(request);
+        }
+        if (serviceValidator.validateIfPagingChannelsSet(request, entity)) {
+            serviceValidator.validatePagingChannels(request);
         }
         if (entity != null) {
             if (teamExists(request.getName(), request.getId())) {
@@ -236,6 +242,9 @@ public class TeamService {
         entity.setDescription(request.getDescription());
         entity.setEmailList(request.getEmailList());
         entity.setSlackChannel(request.getSlackChannel());
+        if (request.getPagingChannels() != null) {   // null leaves the stored list unchanged; [] clears it
+            entity.setPagingChannels(new ArrayList<>(request.getPagingChannels()));
+        }
         return entity;
     }
 

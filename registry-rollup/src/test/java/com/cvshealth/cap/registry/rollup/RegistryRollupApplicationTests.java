@@ -39,13 +39,13 @@ class RegistryRollupApplicationTests {
     private Environment environment;
 
     @Test
-    void servesHealthWithBaseConfigOnly() {
+    void servesLivenessWithBaseConfigOnly() {
         assertThat(environment.getActiveProfiles()).containsExactly("default");
         // only built outside the local/test profiles
         assertThat(context.containsBean("jwtSecurity")).isTrue();
 
         given().port(serverPort)
-                .when().get("/rollup/actuator/health")
+                .when().get("/rollup/actuator/health/liveness")
                 .then().statusCode(200);
     }
 

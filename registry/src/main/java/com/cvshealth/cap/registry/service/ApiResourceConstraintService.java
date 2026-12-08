@@ -50,11 +50,11 @@ import java.util.Objects;
 @Slf4j
 public class ApiResourceConstraintService {
 
-    protected static final String QUERY_NAME = "appRegistryApplication";
+    protected static final String QUERY_NAME = "registryApplication";
 
     protected static final String APP_RESOURCES_QUERY = """
         query {
-            appRegistryApplication(name: "%s") {
+            registryApplication(name: "%s") {
                 name
                 apis {
                     id

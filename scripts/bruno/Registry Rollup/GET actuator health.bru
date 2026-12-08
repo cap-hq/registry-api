@@ -5,9 +5,13 @@ meta {
 }
 
 get {
-  url: {{rollupUrl}}/actuator/health
+  url: {{rollupUrl}}/actuator/health/liveness
   body: none
   auth: none
+}
+
+docs {
+  Public liveness probe. The aggregate `/actuator/health` requires a JWT or `X-Api-Secret`.
 }
 
 tests {

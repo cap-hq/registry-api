@@ -112,7 +112,6 @@ public class RollupService {
             return Collections.emptyList();
         }
 
-
         // find manager for each team member and ranK them based on occurrence and team member role
         List<Pair<User, Long>> managerRoleWeights = new ArrayList<>();
 

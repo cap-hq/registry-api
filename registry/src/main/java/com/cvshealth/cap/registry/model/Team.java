@@ -11,6 +11,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.io.Serializable;
 import java.time.Instant;
+import java.util.Set;
 
 @AllArgsConstructor
 @NoArgsConstructor
@@ -29,5 +30,6 @@ public class Team implements IdentifiableEntity, Serializable {
     private String emailList;
     private String slackChannel;
     private String slackChannelName;
+    private Set<String> pagingChannels;
     private String externalName;
 }

@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 @Data
 @Builder
@@ -32,5 +33,6 @@ public class AuthClientViewTeam implements Serializable, IdentifiableEntity {
     private Instant updateTimestamp;
     private String emailList;
     private String slackChannel;
+    private Set<String> pagingChannels;
     private String externalName;
 }

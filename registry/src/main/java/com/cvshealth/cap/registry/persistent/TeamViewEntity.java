@@ -5,6 +5,7 @@ package com.cvshealth.cap.registry.persistent;
 
 import com.cvshealth.cap.registry.model.TeamType;
 import com.cvshealth.cap.registry.persistent.base.IDUpdatableEntity;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,6 +19,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Type;
 
 import java.util.List;
 
@@ -49,6 +51,10 @@ public class TeamViewEntity extends IDUpdatableEntity {
 
     @Column(name = "slack_channel")
     private String slackChannel;
+
+    @Column(name = "paging_channels", columnDefinition = "text[]")
+    @Type(value = ListArrayType.class)
+    private List<String> pagingChannels;
 
     @Column(name = "external_name")
     private String externalName;

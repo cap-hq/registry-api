@@ -34,6 +34,11 @@ public class SecurityHelper {
         return UNKNOWN_USER;
     }
 
+    public static String getCallingClientId() {
+        JwtAuthenticationToken token = getCurrentJwtToken();
+        return token == null ? UNKNOWN_USER : token.getClientId();
+    }
+
     public static String getCurrentUserEmail() {
         JwtAuthenticationToken token = getCurrentJwtToken();
         if (token != null) {

@@ -65,20 +65,10 @@ graphql:
       spring-data-compatible: false
 
 # --------------------
-# Api Information
-# --------------------
-info:
-  app:
-    name: registry-rollup
-    description: registry-rollup spring boot microservice
-    version: 0.0.1-SNAPSHOT
-    encoding: UTF-8
-    java:
-      source: 25
-      target: 25
-
-# --------------------
 # Actuator
+# /info is populated by the Gradle buildInfo() task. Only liveness, readiness and info are
+# public; SecurityConfiguration#actuatorSecurity requires an authenticated caller (JWT or
+# X-Api-Secret) for every other path, including /health.
 # --------------------
 management:
   endpoint:

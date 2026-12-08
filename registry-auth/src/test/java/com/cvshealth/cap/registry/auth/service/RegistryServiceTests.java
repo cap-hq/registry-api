@@ -457,7 +457,7 @@ public class RegistryServiceTests {
     }
 
     @Test
-    public void getClaimsForClientId_forAppReg_withCustomClaim() {
+    public void getClaimsForClientId_forRegistry_withCustomClaim() {
         // given
         CustomScopeType scopeType = REGISTRY;
 
@@ -900,7 +900,7 @@ public class RegistryServiceTests {
     }
 
     @Test
-    public void getClaimsForClientId_forAppReg_withInformationClassificationClaim() {
+    public void getClaimsForClientId_forRegistry_withInformationClassificationClaim() {
         // given a client linked to a team with a RESTRICTED application that has no tags
         CustomScopeType scopeType = REGISTRY;
         String clientId = "client-id-1";

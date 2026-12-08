@@ -9,9 +9,9 @@ public enum ExceptionReason {
     ACCESS_DENIED("Access denied"),
     FILTER_REQUIRED("Filter is required"),
     FILTER_TYPE_NOT_SUPPORTED("Filter search type '%s' is not supported for non Registry members only rollups"),
-    FILTER_PAGE_SIZE_NON_APPREG_LIMIT("Page size is limited to %s for non Registry members only rollups"),
-    FILTER_PAGE_NON_APPREG_LIMIT("Page limit is 1 for non Registry members only rollups"),
-    FILTER_REQUEST_NON_APPREG_LIMIT("Filter search is limited to %s requests for non Registry members only rollups"),
+    FILTER_PAGE_SIZE_NON_REGISTRY_LIMIT("Page size is limited to %s for non Registry members only rollups"),
+    FILTER_PAGE_NON_REGISTRY_LIMIT("Page limit is 1 for non Registry members only rollups"),
+    FILTER_REQUEST_NON_REGISTRY_LIMIT("Filter search is limited to %s requests for non Registry members only rollups"),
     INVALID_MANAGER_TITLE("The manager title found is invalid: %s"),
 
     // User

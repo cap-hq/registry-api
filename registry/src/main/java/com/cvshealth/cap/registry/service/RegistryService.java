@@ -118,6 +118,7 @@ public class RegistryService {
                 .description(request.getDescription())
                 .emailList(request.getEmailList())
                 .slackChannel(request.getSlackChannel())
+                .pagingChannels(request.getPagingChannels())
                 .build());
     }
 
@@ -139,6 +140,7 @@ public class RegistryService {
         team.setDescription(request.getDescription());
         team.setEmailList(request.getEmailList());
         team.setSlackChannel(request.getSlackChannel());
+        team.setPagingChannels(request.getPagingChannels());
         return teamService.updateTeam(team);
     }
 

@@ -11,15 +11,15 @@ DELETE FROM member;
 
 INSERT INTO team(name, name_normalized, type, external_name, description, version, create_user, create_ts, update_user, update_ts)
 VALUES
-    ('Team-1', 'team1', 'SHARED', 'AppReg_Team-1', 'team #1', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
-    ('Team-2', 'team2', 'SHARED', 'AppReg_Team-2', 'team #2', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
-    ('Team-3', 'team3', 'SHARED', 'AppReg_Team-3', 'team #3', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
-    ('Team-4', 'team4', 'SHARED', 'AppReg_Team-4', 'team #4', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
-    ('Team-5', 'team5', 'SHARED', 'AppReg_Team-5',  'team #5',0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
+    ('Team-1', 'team1', 'SHARED', 'Ext_Team-1', 'team #1', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
+    ('Team-2', 'team2', 'SHARED', 'Ext_Team-2', 'team #2', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
+    ('Team-3', 'team3', 'SHARED', 'Ext_Team-3', 'team #3', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
+    ('Team-4', 'team4', 'SHARED', 'Ext_Team-4', 'team #4', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
+    ('Team-5', 'team5', 'SHARED', 'Ext_Team-5',  'team #5',0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
     ('Personal-OneTester', 'personalonetester', 'PERSONAL', null, null, 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
     ('Personal-TwoTester', 'personaltwotester', 'PERSONAL', null, null, 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW()),
     ('Personal-SMB-jVaCVc5Ln4fITne','personalsmbjvacvc5ln4fitne','PERSONAL', null,null,0, 'DML_SCRIPT', TIMEZONE('utc', NOW()), 'DML_SCRIPT', TIMEZONE('utc', NOW())),
-    ('AppRegistry-Orphan-Apps', 'appregistryorphanapps', 'SHARED', 'AppReg_AppRegistry-Orphan-Apps', 'test support team', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW());
+    ('Registry-Orphan-Apps', 'registryorphanapps', 'SHARED', 'Ext_Registry-Orphan-Apps', 'test support team', 0, 'DML_SCRIPT', NOW(), 'DML_SCRIPT', NOW());
 
 INSERT INTO application(name, team_id, description, compliance_types, priority, version, create_user, create_ts, update_user, update_ts, ai_enabled, data_perimeter)
 VALUES

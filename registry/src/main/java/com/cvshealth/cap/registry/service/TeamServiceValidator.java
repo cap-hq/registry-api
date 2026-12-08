@@ -3,6 +3,7 @@
 
 package com.cvshealth.cap.registry.service;
 
+import com.cvshealth.cap.registry.config.AppTypesConfig;
 import com.cvshealth.cap.registry.config.SlackClientConfig;
 import com.cvshealth.cap.registry.model.FieldConstraints;
 import com.cvshealth.cap.registry.model.Group;
@@ -24,7 +25,11 @@ import org.springframework.security.access.prepost.PostAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Component
@@ -36,6 +41,7 @@ public class TeamServiceValidator {
     private final AzureAdUserService azureAdUserService;
     private final SlackService slackService;
     private final SlackClientConfig slackClientConfig;
+    private final AppTypesConfig appTypesConfig;
 
     /** Compiled once — the configured regex is read on every create and update. */
     private Pattern namePattern;
@@ -141,6 +147,30 @@ public class TeamServiceValidator {
         } catch (SlackServiceException e) {
             throw new BadRequestException(ExceptionReason.TEAM_SLACK_CHANNEL_VALIDATION_ERROR);
         }
+    }
+
+    @PostAuthorize("returnObject == false OR hasPermission(#request.id, 'Team', 'modify-paging-channels')")
+    public boolean validateIfPagingChannelsSet(Team request, TeamEntity entity) {
+        if (entity == null) {
+            return !CollectionUtils.isEmpty(request.getPagingChannels());
+        }
+        return request.getPagingChannels() != null && !pagingChannelsEquals(request.getPagingChannels(), entity.getPagingChannels());
+    }
+
+    public void validatePagingChannels(Team request) {
+        if (CollectionUtils.isEmpty(request.getPagingChannels())) {
+            return;
+        }
+        Set<String> names = appTypesConfig.pagingChannelNames();
+        if (CollectionUtils.isEmpty(names) || !names.containsAll(request.getPagingChannels())) {
+            throw new BadRequestException(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID,
+                    String.format(ExceptionReason.TEAM_PAGING_CHANNELS_INVALID.label, !CollectionUtils.isEmpty(names) ? names.toString() : "[]"));
+        }
+    }
+
+    private boolean pagingChannelsEquals(Set<String> requestValues, List<String> entityValues) {
+        Set<String> eValues = new HashSet<>(Optional.ofNullable(entityValues).orElse(Collections.emptyList()));
+        return eValues.equals(requestValues);
     }
 
     @PostAuthorize("returnObject == false OR hasPermission(#request.id, 'Team', 'modify_email_list')")
