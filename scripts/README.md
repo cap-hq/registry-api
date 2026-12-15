@@ -132,11 +132,12 @@ bootstrap/bootstrap.sh            # Enter at the prompt = local target
 
 Signs you in as `registry-user-pkce` (PKCE, loopback callback on `:9876`), creates the
 admin team with you as `OWNER`, and associates the seeded client with that team. The
-script only creates the team: it does not grant admin rights. `AdminTask` operations are
-authorised by `app.admin.authorized-teams` in the Registry config, which is empty
-(fail-closed) by default and on `local`; add the team name there (case-sensitive) and
-restart the Registry if you need admin access. Details in
-[`../bootstrap/README.md`](../bootstrap/README.md).
+script only creates the team: it does not grant admin rights. `AdminTask` operations and
+the `isAdmin` GraphQL query are authorised by `app.admin.authorized-teams` in the Registry
+config. The `localdocker` profile pre-seeds this list with `registry-admin`
+(a case-sensitive team name); if your bootstrap team has a different name, add it to
+`application-localdocker.yml` under `app.admin.authorized-teams` and restart the Registry.
+Details in [`../bootstrap/README.md`](../bootstrap/README.md).
 
 ### 4. Register your web app's OAuth client — Bruno `Bootstrap` folder
 

@@ -8,5 +8,7 @@ public enum ChangeEventAction {
     UPDATE,
     DELETE,
     ADD,
-    REMOVE
+    REMOVE,
+    ELEVATE,
+    END_ELEVATION
 }

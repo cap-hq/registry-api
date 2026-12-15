@@ -18,6 +18,7 @@ import com.cvshealth.cap.registry.repository.ChangeEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +61,27 @@ public class ChangeEventService {
                 .changeEvents(pageDto.getContent())
                 .totalRecordCount(pageDto.getTotalElements())
                 .totalPageCount(pageDto.getTotalPages())
+                .build();
+    }
+
+    /**
+     * Change events tagged with {@code elevationId} (the {@code audit_log.elevation_id} index serves this). There is
+     * no client here, so each view's syncStatus falls back to the default. Authorization is the resolver's job.
+     */
+    @Transactional(readOnly = true)
+    public PaginatedChangeEventViewResponse getChangeEventsByElevationId(PaginationInput paginationInput,
+                                                                         Long elevationId) {
+        Pageable pageable = PageRequest.of(paginationInput.getPageNumber() - 1, paginationInput.getPageSize(),
+                Sort.by("createTimestamp", "id"));
+        Specification<ChangeEventEntity> byElevation =
+                (root, query, cb) -> cb.equal(root.get("elevationId"), elevationId);
+        Page<ChangeEventEntity> page = changeEventRepository.findAll(byElevation, pageable);
+        return PaginatedChangeEventViewResponse.builder()
+                .pageNumber(paginationInput.getPageNumber())
+                .pageSize(paginationInput.getPageSize())
+                .changeEvents(page.getContent().stream().map(entity -> convertToViewForClient(entity, null)).toList())
+                .totalRecordCount(page.getTotalElements())
+                .totalPageCount(page.getTotalPages())
                 .build();
     }
 

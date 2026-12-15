@@ -1,11 +1,11 @@
 meta {
-  name: GET actuator health
+  name: 1 Preflight - Registry Liveness
   type: http
   seq: 1
 }
 
 get {
-  url: {{authUrl}}/actuator/health/liveness
+  url: {{registryUrl}}/actuator/health/liveness
   body: none
   auth: none
 }

@@ -170,7 +170,13 @@ public enum ExceptionReason {
     BUSINESS_LINE_MANAGER_EXTERNAL_ID_NOT_FOUND("Manager externalId not found"),
     BUSINESS_LINE_MANAGER_EXTERNAL_ID_EXISTS("Line of business '%s' already owned by '%s'"),
     BUSINESS_LINE_MANAGER_DUPLICATE_IN_REQUEST("Manager externalId '%s' appears more than once in the request"),
-    BUSINESS_LINE_DUPLICATE_FOUND("Line of business '%s' already exists");
+    BUSINESS_LINE_DUPLICATE_FOUND("Line of business '%s' already exists"),
+
+    // Admin Elevation
+    ADMIN_ELEVATION_MACHINE_CLIENT_DENIED("Machine clients cannot request admin elevation"),
+    ADMIN_ELEVATION_REASON_REQUIRED("Elevation reason must not be blank"),
+    ADMIN_ELEVATION_REASON_TOO_LONG("Elevation reason must be %s characters or fewer"),
+    ADMIN_ELEVATION_SEARCH_INVALID_RANGE("startedFrom must be before startedTo");
 
 
     public final String label;

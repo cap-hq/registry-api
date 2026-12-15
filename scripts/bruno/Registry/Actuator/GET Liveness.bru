@@ -1,5 +1,5 @@
 meta {
-  name: GET actuator health
+  name: GET Liveness
   type: http
   seq: 1
 }
@@ -17,5 +17,5 @@ tests {
 }
 
 docs {
-  Public liveness probe. The aggregate `/actuator/health` requires a JWT or `X-Api-Secret`.
+  Public liveness probe; no credentials required.
 }

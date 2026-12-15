@@ -1,0 +1,21 @@
+meta {
+  name: GET Actuator
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{registryUrl}}/actuator
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  Discovery document: `_links` to the exposed endpoints (`health`, `flyway`, `info`). Does not inline their bodies. Requires an admin JWT; `X-Api-Secret` is not accepted.
+}

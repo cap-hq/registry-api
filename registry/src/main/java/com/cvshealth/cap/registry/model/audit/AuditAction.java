@@ -11,6 +11,8 @@ public enum AuditAction {
     CREATE("created"),
     CREATE_TRANSFER("created transfer"),
     DELETE("deleted"),
+    ELEVATE("started"),
+    END_ELEVATION("ended early"),
     REMOVE_FROM("removed"),
     RESET("reset"),
     UPDATE("updated"),

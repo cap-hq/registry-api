@@ -123,7 +123,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    @Profile("!local & !test")
+    @Profile("!local & !test & !localdocker")
     @Order
     public SecurityFilterChain jwtSecurity(HttpSecurity http) throws Exception {
         csrfMode(http)
@@ -139,7 +139,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    @Profile({"local", "test"})
+    @Profile({"local", "test", "localdocker"})
     @Order
     @ConditionalOnMissingBean(name = "jwtSecurityLocalTest")
     public SecurityFilterChain jwtSecurityLocalTest(HttpSecurity http, AuthenticationManager authManager) throws Exception {

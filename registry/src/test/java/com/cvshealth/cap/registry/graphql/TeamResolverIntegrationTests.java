@@ -1172,15 +1172,19 @@ public class TeamResolverIntegrationTests extends GraphQLTests {
         assertThat(isOnTeam(team, member1)).isTrue();
     }
 
-    // another member's alias equals the caller's externalId: the alias resolves to that other member, so it is not self-leave
+    // another member's alias equals the caller's externalId: the alias resolves to that other member, so it is not self-leave.
+    // Uses MEMBER2 as the non-admin MEMBER caller (MEMBER1 is admin and would pass the admin override).
     @Test
     public void deleteTeamMemberByExternalAliasMatchingCallerExternalIdDenied() {
-        var team = saveSharedTeamWithRoles(TeamMemberRole.MEMBER, TeamMemberRole.OWNER);
-        var member2Entity = memberRepository.findById(member2.getId()).orElseThrow();
-        member2Entity.setExternalAlias(MEMBER1_EXTERNAL_ID);
-        memberRepository.save(member2Entity);
+        var team = saveSharedTeamWithRoles(TeamMemberRole.OWNER, TeamMemberRole.MEMBER);
+        // Give MEMBER1 an alias equal to MEMBER2's externalId so the lookup resolves to MEMBER1.
+        var member1Entity = memberRepository.findById(member1.getId()).orElseThrow();
+        member1Entity.setExternalAlias(MEMBER2_EXTERNAL_ID);
+        memberRepository.save(member1Entity);
 
-        givenGraphQL(deleteByExternalAliasQuery(team, MEMBER1_EXTERNAL_ID), MEMBER1_EXTERNAL_ID)
+        // MEMBER2 (non-admin MEMBER) calls with their own externalId as the alias target →
+        // alias resolves to MEMBER1 (not themselves) → not a self-leave → denied.
+        givenGraphQL(deleteByExternalAliasQuery(team, MEMBER2_EXTERNAL_ID), MEMBER2_EXTERNAL_ID)
                 .body("errors.extensions.reason", hasItem(ExceptionReason.ACCESS_DENIED.toString()))
                 .body("errors.extensions.status", hasItem(HttpStatus.FORBIDDEN.name()));
         assertThat(isOnTeam(team, member1)).isTrue();

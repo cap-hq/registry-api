@@ -165,7 +165,9 @@ app:
     line-business:
       enabled: true
     authorized-teams:
-      Team1, Personal-OneTester
+      Personal-OneTester
+    elevation:
+      duration-minutes: 30
   slack:
     enabled: true
     app-name: Registry-TEST

@@ -3,6 +3,7 @@
 
 package com.cvshealth.cap.registry.model.audit;
 
+import io.leangen.graphql.annotations.GraphQLQuery;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -28,4 +29,7 @@ public class ChangeEventView implements Serializable {
     private Instant createTimestamp;
     private String updateUser;
     private Instant updateTimestamp;
+    /** Set when the change was made by an elevated admin; references {@code admin_elevation.id}. */
+    @GraphQLQuery(description = "Set when the change was made by an elevated admin: the id of that admin elevation. Null otherwise.")
+    private Long elevationId;
 }

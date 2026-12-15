@@ -649,4 +649,36 @@ public class ChangeEventUtilTests {
         // when
         assertThrows(ApiException.class, () -> ChangeEventUtil.isnapshot(entity, Object.class));
     }
+
+    // ==================== admin elevation mappings ====================
+
+    private static AuditEntry elevationEntry(AuditAction action) {
+        return AuditEntry.builder()
+                .actionType(action)
+                .subjectEntity(AuditEntity.of(5L, "#5", AuditEntityType.ADMIN_ELEVATION))
+                .build();
+    }
+
+    @Test
+    void toChangeEventType_forAdminElevation() {
+        assertThat(ChangeEventUtil.toChangeEventType(elevationEntry(AuditAction.ELEVATE)))
+                .isEqualTo(ChangeEventType.ADMIN_ELEVATION);
+    }
+
+    @Test
+    void toChangeEntityId_forAdminElevation_isTheElevationId() {
+        assertThat(ChangeEventUtil.toChangeEntityId(elevationEntry(AuditAction.ELEVATE))).isEqualTo(5L);
+    }
+
+    @Test
+    void toChangeEventAction_forElevate() {
+        assertThat(ChangeEventUtil.toChangeEventAction(elevationEntry(AuditAction.ELEVATE)))
+                .isEqualTo(ChangeEventAction.ELEVATE);
+    }
+
+    @Test
+    void toChangeEventAction_forEndElevation() {
+        assertThat(ChangeEventUtil.toChangeEventAction(elevationEntry(AuditAction.END_ELEVATION)))
+                .isEqualTo(ChangeEventAction.END_ELEVATION);
+    }
 }

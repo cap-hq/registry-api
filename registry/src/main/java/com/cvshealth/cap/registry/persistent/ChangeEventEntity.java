@@ -39,4 +39,8 @@ public class ChangeEventEntity extends IDUpdatableEntity {
     @Type(PostgreSQLHStoreType.class)
     @Column(name = "client_sync_status", columnDefinition = "hstore")
     private Map<String, String> clientSyncStatus;
+
+    /** FK to {@code admin_elevation.id}; non-null when this row was written by an elevated admin. Write-once. */
+    @Column(name = "elevation_id", updatable = false)
+    private Long elevationId;
 }

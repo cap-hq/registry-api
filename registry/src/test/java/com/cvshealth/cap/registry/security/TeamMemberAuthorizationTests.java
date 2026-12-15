@@ -40,8 +40,9 @@ class TeamMemberAuthorizationTests {
     @InjectMocks
     private TeamMemberAuthorization teamMemberAuth;
 
-    private void givenTeamOwner(boolean owner) {
-        when(permissionEvaluator.hasPermission(authentication, TEAM, "TeamMember", "delete")).thenReturn(owner);
+    /** Stubs {@code TeamMember/delete} (team OWNER or elevated admin; indistinguishable here). */
+    private void givenCanManageTeamMembers(boolean allowed) {
+        when(permissionEvaluator.hasPermission(authentication, TEAM, "TeamMember", "delete")).thenReturn(allowed);
     }
 
     private void givenOnTeam(boolean onTeam) {
@@ -58,7 +59,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void owner_canRemoveAnyone_withoutResolvingTarget() {
-        givenTeamOwner(true);
+        givenCanManageTeamMembers(true);
 
         assertThat(teamMemberAuth.canRemoveTeamMemberByExternalId(authentication, TEAM, OTHER_EXTERNAL_ID)).isTrue();
         verifyNoInteractions(memberService);
@@ -66,7 +67,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void nonOwner_removingSelfByExternalId_whenOnTeam_allowed() {
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(true);
         givenCaller();
         when(memberService.getMemberByExternalId(CALLER_EXTERNAL_ID)).thenReturn(memberWithExternalId(CALLER_EXTERNAL_ID));
@@ -76,7 +77,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void nonOwner_removingSelfByAlias_whenOnTeam_allowed() {
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(true);
         givenCaller();
         when(memberService.getMemberByExternalAlias(CALLER_ALIAS)).thenReturn(memberWithExternalId(CALLER_EXTERNAL_ID));
@@ -86,7 +87,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void nonOwner_removingSomeoneElse_denied() {
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(true);
         givenCaller();
         when(memberService.getMemberByExternalId(OTHER_EXTERNAL_ID)).thenReturn(memberWithExternalId(OTHER_EXTERNAL_ID));
@@ -97,7 +98,7 @@ class TeamMemberAuthorizationTests {
     @Test
     void aliasLookup_resolvesByAliasOnly_soCallerExternalIdAsAlias_isNotSelf() {
         // another member's alias equals the caller's externalId: the alias mutation would delete that member
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(true);
         givenCaller();
         when(memberService.getMemberByExternalAlias(CALLER_EXTERNAL_ID)).thenReturn(memberWithExternalId(OTHER_EXTERNAL_ID));
@@ -108,7 +109,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void unknownTarget_whenOnTeam_deniedInsteadOfNotFound() {
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(true);
         when(memberService.getMemberByExternalAlias("no-such-alias"))
                 .thenThrow(new RecordNotFoundException(ExceptionReason.MEMBER_NOT_FOUND));
@@ -118,7 +119,7 @@ class TeamMemberAuthorizationTests {
 
     @Test
     void notOnTeam_denied_withoutResolvingTarget() {
-        givenTeamOwner(false);
+        givenCanManageTeamMembers(false);
         givenOnTeam(false);
 
         assertThat(teamMemberAuth.canRemoveTeamMemberByExternalAlias(authentication, TEAM, "anything")).isFalse();

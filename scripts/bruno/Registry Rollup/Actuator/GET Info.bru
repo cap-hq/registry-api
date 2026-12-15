@@ -1,11 +1,11 @@
 meta {
-  name: GET actuator health
+  name: GET Info
   type: http
-  seq: 1
+  seq: 2
 }
 
 get {
-  url: {{registryUrl}}/actuator/health
+  url: {{rollupUrl}}/actuator/info
   body: none
   auth: none
 }
@@ -14,4 +14,8 @@ tests {
   test("status is 200", function() {
     expect(res.getStatus()).to.equal(200);
   });
+}
+
+docs {
+  Public; no credentials required.
 }

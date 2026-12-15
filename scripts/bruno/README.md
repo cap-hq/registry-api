@@ -67,7 +67,7 @@ Rollup still need a token.
 
 | Folder | Contents |
 |---|---|
-| `Registry/` | 65 GraphQL operations: Teams, Team Members, Members, Applications, Application Transfers, APIs, Auth Clients, Users, Change Events, Inputs, Lines of Business (reads), Diagnostics (health/schema) |
+| `Registry/` | 65 GraphQL operations: Teams, Team Members, Members, Applications, Application Transfers, APIs, Auth Clients, Users, Change Events, Inputs, Lines of Business (reads), Actuator (health/info/flyway), Diagnostics (tls-info) |
 | `Registry Auth/` | **OAuth2 & OIDC** (discovery, JWKS, client-credentials token, introspect, revoke, userinfo); **Registered Clients** (9 REST ops under `/v1`); **Keys & Schema** (v1 JWKS, GraphQL SDL, health) |
 | `Registry Rollup/` | `getTeamRollup`, `getApplicationRollup`, `getMemberRollup`, health |
 | `Registry Admin/` | privileged ops grouped once: Registry GraphQL (LOB create/update/delete, external-id updates, change-event sync), Registry Auth GraphQL (client search, secret expirations, auth events, JWKS admin, partition manager), 16 Registry admin REST endpoints |
@@ -114,7 +114,7 @@ cd scripts/bruno
 bru run "Bootstrap" --env Local                       # steps 1–2 (X-Api-Secret only)
 bru run "Bootstrap PKCE" --env Local                  # steps 3–10; needs a user token (see below)
 bru run "Registry/Teams" --env Local
-bru run "Registry Rollup/GET actuator health.bru" --env Local
+bru run "Registry Rollup/Actuator/GET Liveness.bru" --env Local
 bru run Registry --env Local --output /tmp/registry.json
 ```
 

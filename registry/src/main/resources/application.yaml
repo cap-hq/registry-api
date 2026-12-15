@@ -281,6 +281,10 @@ app:
     line-business:
       enabled: false
     authorized-teams: []
+    elevation:
+      # How long an elevation lasts (1 to 480). Override per environment with ADMIN_ELEVATION_DURATION_MINUTES.
+      duration-minutes: ${ADMIN_ELEVATION_DURATION_MINUTES:30}
+      reason-max-length: 200
 
   cors:
     allowed-origin-patterns:

@@ -62,6 +62,11 @@ graphql:
       enabled: true
       endpoint: /api/gui
 
+app:
+  admin:
+    authorized-teams:
+      registry-admin
+
 # Reach the other two services by their container name on cap-local.
 registry-auth:
   base-uri: http://registry-auth:8200/auth/v1

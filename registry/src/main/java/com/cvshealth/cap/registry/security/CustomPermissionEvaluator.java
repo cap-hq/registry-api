@@ -7,6 +7,7 @@ import com.cvshealth.cap.registry.model.*;
 import com.cvshealth.cap.registry.model.exception.ApiException;
 import com.cvshealth.cap.registry.model.exception.ExceptionReason;
 import com.cvshealth.cap.registry.persistent.base.SecurityHelper;
+import com.cvshealth.cap.registry.service.AdminElevationService;
 import com.cvshealth.cap.registry.service.RegistryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,16 +19,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class CustomPermissionEvaluator implements PermissionEvaluator {
     private final RegistryService registryService;
+    private final AdminAuthorizationService adminAuthorizationService;
+    private final AdminElevationService adminElevationService;
+    private final ElevationContextAccessor elevationContextAccessor;
 
     private static final String PERMISSION_CREATE = "create";
     private static final String PERMISSION_UPDATE = "update";
@@ -75,7 +77,7 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
         boolean isAuthorized = false;
 
         if (permission instanceof String) {
-            validateAuthorizedUser(isNonUser);
+            validateAuthorizedUser();
 
             if (PERMISSION_CREATE.equalsIgnoreCase((String) permission)) {
                 isAuthorized = authorizeCreatePermission(targetType, idKey, memberIdOrNonUserId, isNonUser, target);
@@ -124,11 +126,13 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     /**
      * CREATE
      * <ul>
-     * <li>APPLICATION          - Team OWNER & MEMBER role can create applications
+     * <li>APPLICATION          - Team OWNER &amp; MEMBER role can create applications
      * <li>TEAM                 - Any user can add a team - creating team member is assigned OWNER (non-user CANNOT create teams)
-     * <li>TEAM-MEMBER          - Team OWNER role can add a team member
+     * <li>TEAM-MEMBER          - Team OWNER can add a team member, or an admin user (OWNER/MEMBER of an
+     *                            {@code app.admin.authorized-teams} team) acting on any team. Machine clients never
+     *                            receive the admin override.
      * <li>MEMBER               - Anyone can add members
-     * <li>APPLICATION-TRANSFER - Team OWNER can transfer application
+     * <li>APPLICATION-TRANSFER - Team OWNER can transfer application (admin override does NOT apply)
      * <li>AUTH-CLIENT          - Team OWNER (user) can create an auth client; auth client callers may create only if their
      *                            registry type is NON_USER, they belong to the target team, and the request is for a new
      *                            version of an auth client that already exists
@@ -136,7 +140,10 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
      */
     private <T, E> boolean authorizeCreatePermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser, Serializable target) {
         var isAuthorized = false;
-        if (Stream.of(TARGET_TEAM_MEMBER, TARGET_APPLICATION_TRANSFER).anyMatch(targetType::equalsIgnoreCase)) {
+        if (TARGET_TEAM_MEMBER.equalsIgnoreCase(targetType)) {
+            isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER)
+                    || grantAdminOverrideIfElevated(isNonUser, idKey, PERMISSION_CREATE);
+        } else if (TARGET_APPLICATION_TRANSFER.equalsIgnoreCase(targetType)) {
             isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER);
         } else if (TARGET_APPLICATION.equalsIgnoreCase(targetType)) {
             isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, List.of(TeamMemberRole.OWNER, TeamMemberRole.MEMBER));
@@ -205,18 +212,22 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     /**
      * UPDATE
      * <ul>
-     * <li>APPLICATION          - Team OWNER & MEMBER role can update application data
-     * <li>TEAM                 - Team OWNER & MEMBER role can update team data
-     * <li>TEAM-MEMBER          - Team OWNER can add a team member
+     * <li>APPLICATION          - Team OWNER &amp; MEMBER role can update application data
+     * <li>TEAM                 - Team OWNER &amp; MEMBER role can update team data
+     * <li>TEAM-MEMBER          - Team OWNER can update a team member's role, or an admin user acting on any team.
+     *                            Machine clients never receive the admin override.
      * <li>MEMBER               - The individual member has full authority to their own member data
-     * <li>APPLICATION-TRANSFER - Team OWNER can accept/reject/cancel transfer application
+     * <li>APPLICATION-TRANSFER - Team OWNER can accept/reject/cancel transfer application (admin override does NOT apply)
      * <li>AUTH-CLIENT          - Team OWNER can update/reset an auth client;
      *                            a NON_USER auth client may update a USER or USER_PKCE auth client on the same team
      * </ul>
      */
     private <T, E> boolean authorizeUpdatePermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser, Serializable target) {
         var isAuthorized = false;
-        if (Stream.of(TARGET_TEAM_MEMBER, TARGET_APPLICATION_TRANSFER).anyMatch(targetType::equalsIgnoreCase)) {
+        if (TARGET_TEAM_MEMBER.equalsIgnoreCase(targetType)) {
+            isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER)
+                    || grantAdminOverrideIfElevated(isNonUser, idKey, PERMISSION_UPDATE);
+        } else if (TARGET_APPLICATION_TRANSFER.equalsIgnoreCase(targetType)) {
             isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER);
         } else if (TARGET_TEAM.equalsIgnoreCase(targetType)) {
             isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, List.of(TeamMemberRole.OWNER, TeamMemberRole.MEMBER));
@@ -318,9 +329,11 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     /**
      * DELETE
      * <ul>
-     * <li>APPLICATION          - Team OWNER & MEMBER role can delete an application
+     * <li>APPLICATION          - Team OWNER &amp; MEMBER role can delete an application
      * <li>TEAM                 - Team OWNER role can delete a team
-     * <li>TEAM-MEMBER          - Team OWNER can remove a team member (members may remove themselves, see ANY-TEAM-ROLE)
+     * <li>TEAM-MEMBER          - Team OWNER can remove a team member, or an admin user acting on any team.
+     *                            Members may also remove themselves (see ANY-TEAM-ROLE).
+     *                            Machine clients never receive the admin override.
      * <li>MEMBER               - The individual member has full authority to their own member data.
      * <li>APPLICATION-TRANSFER - No one (currently) can delete a transfer application
      * <li>AUTH-CLIENT          - Team OWNER can delete an auth client
@@ -329,7 +342,8 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
     private <T, E> boolean authorizeDeletePermission(String targetType, T idKey, E memberIdOrNonUserId, boolean isNonUser) {
         var isAuthorized = false;
         if (TARGET_TEAM_MEMBER.equalsIgnoreCase(targetType)) {
-            isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER);
+            isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, TeamMemberRole.OWNER)
+                    || grantAdminOverrideIfElevated(isNonUser, idKey, PERMISSION_DELETE);
         } else if (TARGET_TEAM.equalsIgnoreCase(targetType)) {
             isAuthorized = verifyTeamRoleByTeamIdKey(idKey, memberIdOrNonUserId, List.of(TeamMemberRole.OWNER));
         } else if (TARGET_APPLICATION.equalsIgnoreCase(targetType)) {
@@ -413,6 +427,37 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
         return isAuthorized;
     }
 
+    /**
+     * Grants the admin override, returning {@code true}, when the current caller is a human user
+     * ({@code !isNonUser}) who is an OWNER or MEMBER of a team in {@code app.admin.authorized-teams}
+     * AND has an active admin elevation. Machine clients ({@code isNonUser=true}) always receive
+     * {@code false}.
+     *
+     * <p>This helper is called only after the OWNER check on the target team has already failed,
+     * so the admin lookup is skipped on the common (owner) path. <b>Side effects:</b> when the override
+     * is granted it is logged at INFO, and the elevation ID and team are stored in the request-scoped {@link ElevationContext} so that
+     * {@link com.cvshealth.cap.registry.service.audit.AuditServiceLogPublisher} can annotate the
+     * audit-log entry.
+     */
+    private boolean grantAdminOverrideIfElevated(boolean isNonUser, Object teamIdOrName, String permission) {
+        if (isNonUser) {
+            return false;
+        }
+        if (!adminAuthorizationService.isCurrentCallerAdmin()) {
+            return false;
+        }
+        Optional<AdminElevation> elevation = adminElevationService.getActiveElevation();
+        if (elevation.isEmpty()) {
+            return false;
+        }
+        long elevationId = elevation.get().getId();
+        // Remember which team the override was granted on so the audit publisher tags only its entries.
+        elevationContextAccessor.mark(elevationId, teamIdOrName);
+        log.info("Admin override granted for TeamMember/{}: user={} team={} elevation=#{}",
+                permission, SecurityHelper.getCurrentUserExternalIdOrClientId(), teamIdOrName, elevationId);
+        return true;
+    }
+
     private <T, E> boolean verifyTeamRoleByAuthClientIdKey(T clientId, E memberIdOrNonUserId, TeamMemberRole role) {
         boolean isOwner = false;
         if ((clientId instanceof String || clientId == null) && memberIdOrNonUserId instanceof Long) {
@@ -464,27 +509,10 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
         return isOwner;
     }
 
-    private void validateAuthorizedUser(boolean isNonUser) {
+    private void validateAuthorizedUser() {
         // verify that authenticated user/non-user is in the authorized team list
-        List<TeamView> teams = registryService.getAuthorizedTeams();
-        String externalIdOrNonUserId = SecurityHelper.getCurrentUserExternalIdOrClientId();
-        boolean isValid = true;
-        if (!teams.isEmpty()) {
-            if (isNonUser) {
-                List<TeamViewAuthClient> authClients = new ArrayList<>();
-                teams.forEach(t -> Optional.ofNullable(t.getAuthClients()).ifPresent(authClients::addAll));
-                ModelPair<String, String> authClientIdAndName = SecurityHelper.getAuthClientIdAndName();
-                isValid = !authClients.isEmpty() && authClientIdAndName != null && authClients.stream()
-                        .anyMatch(m -> m.getClientId().equalsIgnoreCase(authClientIdAndName.getFirst()) ||
-                                m.getClientId().equalsIgnoreCase(authClientIdAndName.getSecond()));
-            } else {
-                List<TeamViewMember> members = new ArrayList<>();
-                teams.forEach(t -> Optional.ofNullable(t.getMembers()).ifPresent(members::addAll));
-                isValid = !members.isEmpty() && members.stream()
-                        .anyMatch(m -> m.getExternalId().equalsIgnoreCase(externalIdOrNonUserId));
-            }
-        }
-        if (!isValid) {
+        if (!adminAuthorizationService.isCurrentCallerInAuthorizedTeams()) {
+            String externalIdOrNonUserId = SecurityHelper.getCurrentUserExternalIdOrClientId();
             log.warn(ExceptionReason.NOT_IN_AUTHORIZED_TEAMS_LIST.label, externalIdOrNonUserId);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "authorized-teams-override",
                     ExceptionReason.NOT_IN_AUTHORIZED_TEAMS_LIST,
@@ -494,16 +522,7 @@ public class CustomPermissionEvaluator implements PermissionEvaluator {
 
     // verify that authenticated user/non-user is in the authorized team list and is an OWNER or MEMBER of the team
     private void validateAdminAuthorizedUser() {
-        boolean isValid = false;
-        List<TeamView> teams = registryService.getAdminAuthorizedTeams();
-        if (!teams.isEmpty()) {
-            List<TeamViewMember> members = new ArrayList<>();
-            teams.forEach(t -> members.addAll(t.getMembers()));
-            isValid = !members.isEmpty() && members.stream()
-                    .anyMatch(m -> m.getExternalId().equalsIgnoreCase(SecurityHelper.getCurrentUserExternalIdOrClientId()) &&
-                            (m.getRole() == TeamMemberRole.OWNER || m.getRole() == TeamMemberRole.MEMBER));
-        }
-        if (!isValid) {
+        if (!adminAuthorizationService.isCurrentCallerAdmin()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "admin-authorized-teams",
                     ExceptionReason.NOT_IN_ADMIN_AUTHORIZED_TEAMS_LIST,
                     String.format(ExceptionReason.NOT_IN_ADMIN_AUTHORIZED_TEAMS_LIST.label, SecurityHelper.getCurrentUserEmail()));

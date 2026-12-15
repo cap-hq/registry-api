@@ -1,0 +1,21 @@
+meta {
+  name: GET Liveness
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{authUrl}}/actuator/health/liveness
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  Public liveness probe; no credentials required.
+}

@@ -5,6 +5,8 @@ package com.cvshealth.cap.registry.service.audit;
 
 import com.cvshealth.cap.registry.config.DatabaseAuditConfig;
 import com.cvshealth.cap.registry.model.audit.*;
+import com.cvshealth.cap.registry.security.ElevationContext;
+import com.cvshealth.cap.registry.security.ElevationContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.text.StringSubstitutor;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import static com.cvshealth.cap.registry.service.audit.ChangeEventUtil.*;
 
@@ -23,9 +26,12 @@ public class AuditServiceLogPublisher implements AuditService {
     private static final String LOG_TEMPLATE_TARGET_ENTITY = "[AUDIT] ${actor} ${action} ${subjectEntity} ${targetAction} ${targetEntity}";
     private static final String LOG_TEMPLATE_SOURCE_TARGET_ENTITY = "[AUDIT] ${actor} ${action} for ${subjectEntity} from ${sourceEntity} to ${targetEntity}";
     private static final String ENTITY_LOG_TEMPLATE = "%s %s (%s)";
+    /** Change-event context key set on entries written through the admin override; read by the UI and consumers. */
+    static final String CONTEXT_PERFORMED_AS_ADMIN = "performedAsAdmin";
 
     private final DatabaseAuditConfig databaseAuditConfig;
     private final ChangeEventService changeEventService;
+    private final ElevationContextAccessor elevationContextAccessor;
 
     @Override
     public void publish(AuditEntry auditEntry, ChangeEventDetails changeEventDetails) {
@@ -43,6 +49,18 @@ public class AuditServiceLogPublisher implements AuditService {
         if (databaseAuditConfig.isDeltasOnly() || databaseAuditConfig.isExcludeMetadata()) {
             changeEventDetails = reduce(changeEventDetails, databaseAuditConfig.isDeltasOnly(), databaseAuditConfig.isExcludeMetadata());
         }
+
+        // Tag changes made through the admin override on the team this entry concerns.
+        Long elevationId = elevationIdFor(auditEntry).orElse(null);
+        if (elevationId != null) {
+            Map<String, Object> enrichedContext = new HashMap<>();
+            if (changeEventDetails.getContext() != null) {
+                enrichedContext.putAll(changeEventDetails.getContext());
+            }
+            enrichedContext.put(CONTEXT_PERFORMED_AS_ADMIN, true);
+            changeEventDetails = changeEventDetails.toBuilder().context(enrichedContext).build();
+        }
+
         ChangeEventType changeEventType = toChangeEventType(auditEntry);
         if (changeEventType != null) {
             changeEventService.saveChangeEvent(ChangeEventView.builder()
@@ -50,13 +68,14 @@ public class AuditServiceLogPublisher implements AuditService {
                     .eventType(changeEventType)
                     .eventAction(toChangeEventAction(auditEntry))
                     .changes(changeEventDetails)
+                    .elevationId(elevationId)
                     .build());
         }
     }
 
     String buildLogEntry(AuditEntry auditEntry) {
         Map<String, Object> params = new HashMap<>();
-        params.put("actor", actor(auditEntry.getActor()));
+        params.put("actor", actor(auditEntry.getActor(), elevationIdFor(auditEntry).orElse(null)));
         params.put("action", auditEntry.getActionType().getCompletedAction());
         params.put("subjectEntity", entity(auditEntry.getSubjectEntity()));
 
@@ -78,7 +97,29 @@ public class AuditServiceLogPublisher implements AuditService {
         return StringSubstitutor.replace(template, params, "${", "}");
     }
 
+    /**
+     * The elevation that granted the admin override on the team this entry targets, if any. Only entries whose
+     * target entity is a team (team-member changes) can be tagged; everything else in the request is left alone.
+     */
+    private Optional<Long> elevationIdFor(AuditEntry auditEntry) {
+        AuditEntity target = auditEntry.getTargetEntity();
+        if (target == null || target.getEntityType() != AuditEntityType.TEAM) {
+            return Optional.empty();
+        }
+        return elevationContextAccessor.current()
+                .flatMap((ElevationContext ctx) -> ctx.elevationIdForTeam(target.getId(), target.getName()));
+    }
+
     String actor(AuditActor actor) {
+        return actor(actor, null);
+    }
+
+    String actor(AuditActor actor, Long elevationId) {
+        if (elevationId != null) {
+            // "admin (elevated #<id>) user <name> (<externalId>)"
+            String prefix = "admin (elevated #" + elevationId + ") ";
+            return prefix + actor(actor, null);
+        }
         if (actor.getId() == null) {
             return "user " + actor.getName();
         }

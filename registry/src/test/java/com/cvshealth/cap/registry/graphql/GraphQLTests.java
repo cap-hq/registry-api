@@ -34,6 +34,8 @@ public class GraphQLTests extends RegistryIntegrationTests {
     @Autowired
     protected ChangeEventRepository changeEventRepository;
     @Autowired
+    protected AdminElevationRepository adminElevationRepository;
+    @Autowired
     protected RegistryService registryService;
 
     protected static final String GRAPHQL_PATH = "/api/graphql";
@@ -67,7 +69,9 @@ public class GraphQLTests extends RegistryIntegrationTests {
         teamAuthClientRepository.deleteAll();
         authClientRepository.deleteAll();
         teamRepository.deleteAll();
+        // audit_log.elevation_id references admin_elevation, so delete the audit rows first
         changeEventRepository.deleteAll();
+        adminElevationRepository.deleteAll();
     }
 
     ValidatableResponse givenGraphQL(GraphQLQuery query, String externalIdHeader) {

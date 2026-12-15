@@ -5,6 +5,8 @@ package com.cvshealth.cap.registry.service.audit;
 
 import com.cvshealth.cap.registry.config.DatabaseAuditConfig;
 import com.cvshealth.cap.registry.model.audit.*;
+import com.cvshealth.cap.registry.security.ElevationContext;
+import com.cvshealth.cap.registry.security.ElevationContextAccessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -14,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +36,7 @@ public class AuditServiceLogPublisherTests {
     private static final AuditEntity api = AuditEntity.builder().entityType(AuditEntityType.API).name("api-1-name").id(777777L).build();
     private static final AuditEntity apiConsumer = AuditEntity.builder().entityType(AuditEntityType.API_CONSUMER).name("api-consumer-1-name").id(888888L).build();
     private static final AuditEntity businessLine = AuditEntity.builder().entityType(AuditEntityType.BUSINESS_LINE).name("business-line-1-name").id(999999L).build();
+    private static final AuditEntity adminElevation = AuditEntity.builder().entityType(AuditEntityType.ADMIN_ELEVATION).name("#7").id(7L).build();
     private static final AuditEntity entityWithDisplayId = AuditEntity.builder().entityType(AuditEntityType.APPLICATION).name("app-with-display").id(123456L).displayId("APP-EXT-ID").build();
 
     @InjectMocks
@@ -42,6 +46,8 @@ public class AuditServiceLogPublisherTests {
     private ChangeEventService changeEventService;
     @Mock
     private DatabaseAuditConfig databaseAuditConfig;
+    @Mock
+    private ElevationContextAccessor elevationContextAccessor;
 
     // ==================== buildLogEntry tests ====================
 
@@ -71,6 +77,20 @@ public class AuditServiceLogPublisherTests {
         AuditEntry auditEntry = AuditEntry.builder().actor(userActor).actionType(AuditAction.RESET).subjectEntity(team).build();
         String logEntry = auditService.buildLogEntry(auditEntry);
         assertThat(logEntry).isEqualTo("[AUDIT] user actor-external-alias (actor-external-id) reset team team-1-name (111111)");
+    }
+
+    @Test
+    public void testBuildLogEntry_elevate() {
+        AuditEntry auditEntry = AuditEntry.builder().actor(userActor).actionType(AuditAction.ELEVATE).subjectEntity(adminElevation).build();
+        String logEntry = auditService.buildLogEntry(auditEntry);
+        assertThat(logEntry).isEqualTo("[AUDIT] user actor-external-alias (actor-external-id) started admin elevation #7 (7)");
+    }
+
+    @Test
+    public void testBuildLogEntry_endElevation() {
+        AuditEntry auditEntry = AuditEntry.builder().actor(userActor).actionType(AuditAction.END_ELEVATION).subjectEntity(adminElevation).build();
+        String logEntry = auditService.buildLogEntry(auditEntry);
+        assertThat(logEntry).isEqualTo("[AUDIT] user actor-external-alias (actor-external-id) ended early admin elevation #7 (7)");
     }
 
     @Test
@@ -492,6 +512,130 @@ public class AuditServiceLogPublisherTests {
     public void testActor_withoutId() {
         String actorString = auditService.actor(systemActor);
         assertThat(actorString).isEqualTo("user APP_REGISTRY");
+    }
+
+    @Test
+    public void testActor_elevated() {
+        assertThat(auditService.actor(userActor, 7L))
+                .isEqualTo("admin (elevated #7) user actor-external-alias (actor-external-id)");
+    }
+
+    @Test
+    public void testActor_elevated_withoutId_doesNotPrintNull() {
+        assertThat(auditService.actor(systemActor, 7L)).isEqualTo("admin (elevated #7) user APP_REGISTRY");
+    }
+
+    // ==================== elevation tagging tests ====================
+
+    private AuditEntry addMemberToTeam(AuditEntity targetTeam) {
+        return AuditEntry.builder().actor(userActor).actionType(AuditAction.ADD_TO)
+                .subjectEntity(member).targetEntity(targetTeam).build();
+    }
+
+    private void givenElevationGrantedOn(Object teamIdOrName) {
+        ElevationContext ctx = new ElevationContext();
+        ctx.grant(7L, teamIdOrName);
+        when(elevationContextAccessor.current()).thenReturn(Optional.of(ctx));
+    }
+
+    @Test
+    public void testBuildLogEntry_elevatedOnTargetTeam_prefixesActor() {
+        givenElevationGrantedOn(111111L);
+
+        String logEntry = auditService.buildLogEntry(addMemberToTeam(team));
+
+        assertThat(logEntry).startsWith("[AUDIT] admin (elevated #7) user actor-external-alias (actor-external-id) added ");
+    }
+
+    @Test
+    public void testBuildLogEntry_elevatedOnTeamName_matchesCaseInsensitively() {
+        givenElevationGrantedOn("TEAM-1-NAME");
+
+        String logEntry = auditService.buildLogEntry(addMemberToTeam(team));
+
+        assertThat(logEntry).contains("admin (elevated #7) user");
+    }
+
+    @Test
+    public void testBuildLogEntry_elevatedOnOtherTeam_notPrefixed() {
+        givenElevationGrantedOn(111111L);
+
+        String logEntry = auditService.buildLogEntry(addMemberToTeam(team2));
+
+        assertThat(logEntry).startsWith("[AUDIT] user actor-external-alias (actor-external-id) added ");
+    }
+
+    @Test
+    public void testBuildLogEntry_elevationInRequest_entryWithoutTeamTarget_notPrefixed() {
+        AuditEntry auditEntry = AuditEntry.builder().actor(userActor).actionType(AuditAction.UPDATE).subjectEntity(application).build();
+
+        String logEntry = auditService.buildLogEntry(auditEntry);
+
+        assertThat(logEntry).startsWith("[AUDIT] user actor-external-alias");
+        verifyNoInteractions(elevationContextAccessor);
+    }
+
+    @Test
+    public void testPublishToAuditLog_elevatedOnTargetTeam_setsElevationIdAndPerformedAsAdmin() {
+        givenElevationGrantedOn(111111L);
+        ChangeEventDetails changeDetails = ChangeEventDetails.builder()
+                .newValues(new HashMap<>(Map.of("role", "MEMBER"))).build();
+        when(databaseAuditConfig.isDeltasOnly()).thenReturn(false);
+        when(databaseAuditConfig.isExcludeMetadata()).thenReturn(false);
+        when(changeEventService.saveChangeEvent(any(ChangeEventView.class))).thenReturn(ChangeEventView.builder().build());
+
+        auditService.publishToAuditLog(addMemberToTeam(team), changeDetails);
+
+        ArgumentCaptor<ChangeEventView> captor = ArgumentCaptor.forClass(ChangeEventView.class);
+        verify(changeEventService).saveChangeEvent(captor.capture());
+        assertThat(captor.getValue().getElevationId()).isEqualTo(7L);
+        assertThat(captor.getValue().getChanges().getContext())
+                .containsEntry(AuditServiceLogPublisher.CONTEXT_PERFORMED_AS_ADMIN, true)
+                .doesNotContainKey("elevationReason");
+    }
+
+    @Test
+    void testPublishToAuditLog_elevated_preservesExistingContextAndFlags() {
+        givenElevationGrantedOn(111111L);
+        ChangeEventDetails changeDetails = ChangeEventDetails.builder()
+                .oldValues(new HashMap<>(Map.of("role", "VIEWER")))
+                .newValues(new HashMap<>(Map.of("role", "MEMBER")))
+                .context(new HashMap<>(Map.of("source", "ui")))
+                .build();
+        // deltasOnly on: reduce() runs first, and its flags must survive the elevation enrichment
+        when(databaseAuditConfig.isDeltasOnly()).thenReturn(true);
+        when(databaseAuditConfig.isExcludeMetadata()).thenReturn(false);
+        when(changeEventService.saveChangeEvent(any(ChangeEventView.class))).thenReturn(ChangeEventView.builder().build());
+
+        auditService.publishToAuditLog(addMemberToTeam(team), changeDetails);
+
+        ArgumentCaptor<ChangeEventView> captor = ArgumentCaptor.forClass(ChangeEventView.class);
+        verify(changeEventService).saveChangeEvent(captor.capture());
+        ChangeEventDetails saved = captor.getValue().getChanges();
+        assertThat(saved.getContext())
+                .containsEntry("source", "ui")
+                .containsEntry(AuditServiceLogPublisher.CONTEXT_PERFORMED_AS_ADMIN, true);
+        assertThat(saved.isDeltasOnly()).isTrue();
+        assertThat(saved.getOldValues()).containsEntry("role", "VIEWER");
+        assertThat(saved.getNewValues()).containsEntry("role", "MEMBER");
+        assertThat(changeDetails.getContext()).as("caller's context is not mutated").doesNotContainKey(
+                AuditServiceLogPublisher.CONTEXT_PERFORMED_AS_ADMIN);
+    }
+
+    @Test
+    public void testPublishToAuditLog_elevatedOnOtherTeam_notTagged() {
+        givenElevationGrantedOn(111111L);
+        ChangeEventDetails changeDetails = ChangeEventDetails.builder()
+                .newValues(new HashMap<>(Map.of("role", "MEMBER"))).build();
+        when(databaseAuditConfig.isDeltasOnly()).thenReturn(false);
+        when(databaseAuditConfig.isExcludeMetadata()).thenReturn(false);
+        when(changeEventService.saveChangeEvent(any(ChangeEventView.class))).thenReturn(ChangeEventView.builder().build());
+
+        auditService.publishToAuditLog(addMemberToTeam(team2), changeDetails);
+
+        ArgumentCaptor<ChangeEventView> captor = ArgumentCaptor.forClass(ChangeEventView.class);
+        verify(changeEventService).saveChangeEvent(captor.capture());
+        assertThat(captor.getValue().getElevationId()).isNull();
     }
 
     // ==================== entity method tests ====================

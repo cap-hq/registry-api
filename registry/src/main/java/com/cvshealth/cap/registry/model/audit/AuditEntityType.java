@@ -14,7 +14,8 @@ public enum AuditEntityType {
     AUTH_CLIENT("auth client"),
     MEMBER("member"),
     TEAM("team"),
-    BUSINESS_LINE("line of business");
+    BUSINESS_LINE("line of business"),
+    ADMIN_ELEVATION("admin elevation");
 
     private final String displayName;
 

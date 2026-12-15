@@ -37,4 +37,14 @@ public class ChangeEventResolver {
     public ChangeEventView syncChangeEvent(@GraphQLNonNull ChangeEventUpdateRequest request) {
         return changeEventService.syncChangeEvent(request);
     }
+
+    @GraphQLQuery(name = "getChangeEventsByElevationId",
+            description = "fetches every change event made under the given admin elevation, oldest first "
+                    + "(Registry Admin permission required). syncStatus is not client-specific here and is always "
+                    + "UNPROCESSED.")
+    @PreAuthorize("hasPermission(null, 'AdminTask', 'run')")
+    public @GraphQLNonNull PaginatedChangeEventViewResponse getChangeEventsByElevationId(
+            @GraphQLNonNull @Valid PaginationInput paginationInput, @GraphQLNonNull Long elevationId) {
+        return changeEventService.getChangeEventsByElevationId(paginationInput, elevationId);
+    }
 }

@@ -189,7 +189,7 @@ public class ChangeEventUtil {
                 }
                 case BUSINESS_LINE -> ChangeEventType.BUSINESS_LINE;
                 case AUTH_CLIENT -> ChangeEventType.AUTH_CLIENT;
-                default -> null;
+                case ADMIN_ELEVATION -> ChangeEventType.ADMIN_ELEVATION;
             };
         }
         return null;
@@ -205,6 +205,8 @@ public class ChangeEventUtil {
             case DELETE -> ChangeEventAction.DELETE;
             case ADD_TO -> ChangeEventAction.ADD;
             case REMOVE_FROM -> ChangeEventAction.REMOVE;
+            case ELEVATE -> ChangeEventAction.ELEVATE;
+            case END_ELEVATION -> ChangeEventAction.END_ELEVATION;
         };
     }
 
@@ -215,7 +217,7 @@ public class ChangeEventUtil {
         AuditEntity subject = auditEntry.getSubjectEntity();
         if (subject != null) {
             return switch (subject.getEntityType()) {
-                case TEAM, APPLICATION, AUTH_CLIENT, BUSINESS_LINE, API -> (Long) subject.getId();
+                case TEAM, APPLICATION, AUTH_CLIENT, BUSINESS_LINE, API, ADMIN_ELEVATION -> (Long) subject.getId();
                 case API_CONSUMER -> {
                     // Use the API ID (targetEntity) as entityId, consistent with API lifecycle events
                     if (auditEntry.getTargetEntity() != null && AuditEntityType.API == auditEntry.getTargetEntity().getEntityType()) {

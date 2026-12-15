@@ -1,0 +1,21 @@
+meta {
+  name: GET Flyway
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{authUrl}}/actuator/flyway
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  Flyway migration history. Requires a JWT or `X-Api-Secret`.
+}

@@ -14,29 +14,37 @@ import com.cvshealth.cap.registry.model.TeamViewAuthClient;
 import com.cvshealth.cap.registry.model.TeamViewMember;
 import com.cvshealth.cap.registry.model.exception.ApiException;
 import com.cvshealth.cap.registry.model.exception.ExceptionReason;
+import com.cvshealth.cap.registry.model.AdminElevation;
+import com.cvshealth.cap.registry.service.AdminElevationService;
 import com.cvshealth.cap.registry.service.RegistryService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import static com.cvshealth.cap.registry.security.TestJwts.setJwt;
+import static com.cvshealth.cap.registry.security.TestJwts.setNonUserJwt;
+import static com.cvshealth.cap.registry.security.TestJwts.setUserJwt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,12 +56,32 @@ public class CustomPermissionEvaluatorTests {
     @Mock
     private RegistryService registryService;
 
-    @InjectMocks
+    @Mock
+    private AdminElevationService adminElevationService;
+
+    @Mock
+    private ElevationContextAccessor elevationContextAccessor;
+
+    // Real service over the mocked RegistryService, so the allowlist tests below still exercise
+    // the actual logic; spied so the AdminTask tests can override isCurrentCallerAdmin().
+    private AdminAuthorizationService adminAuthorizationService;
+
     private CustomPermissionEvaluator evaluator;
+
+    /** A pre-built active elevation used by tests that expect the override to be granted. */
+    private static final AdminElevation ACTIVE_ELEVATION = AdminElevation.builder()
+            .id(1L)
+            .reason("test")
+            .startTs(Instant.now())
+            .endTs(Instant.now().plusSeconds(1800))
+            .build();
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
+        adminAuthorizationService = spy(new AdminAuthorizationService(registryService));
+        evaluator = new CustomPermissionEvaluator(registryService, adminAuthorizationService,
+                adminElevationService, elevationContextAccessor);
     }
 
     @AfterEach
@@ -644,6 +672,7 @@ public class CustomPermissionEvaluatorTests {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
         assertThat(evaluator.hasPermission(auth, teamId, "ApplicationTransfer", "create")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
     }
 
     @Test
@@ -1131,20 +1160,6 @@ public class CustomPermissionEvaluatorTests {
         assertThat(evaluator.hasPermission(auth, "target-client-id", "AuthClient", "delete")).isFalse();
     }
 
-    private void setJwt(Map<String, Object> claims) {
-        Map<String, Object> headers = Map.of("header1", "value1");
-        Jwt jwt = new Jwt("some-token", Instant.now(), Instant.now().plusSeconds(60), headers, claims);
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
-    }
-
-    private void setNonUserJwt(String clientId) {
-        setJwt(Map.of("clientId", clientId, "clientName", clientId));
-    }
-
-    private void setUserJwt(String externalId) {
-        setJwt(Map.of("externalId", externalId));
-    }
-
     @Test
     public void modifyAiEnabled_asApplicationOwner_authorized() {
         // given
@@ -1157,10 +1172,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyApplicationRoles(applicationName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyApplicationRoles(applicationName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(true);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1183,10 +1198,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyApplicationRoles(applicationName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyApplicationRoles(applicationName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(false);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1209,10 +1224,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(true);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1235,10 +1250,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(false);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1247,6 +1262,292 @@ public class CustomPermissionEvaluatorTests {
 
         // then
         assertThat(result).isFalse();
+    }
+
+    // -------------------------------------------------------------------------
+    // AdminTask / run — validateAdminAuthorizedUser delegates to AdminAuthorizationService
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void adminTask_run_throwsApiException_whenNotAdmin() {
+        // AdminAuthorizationService.isCurrentCallerAdmin() returns false → evaluator must throw
+        String externalId = "non-admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(99L).build());
+        doReturn(false).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThrows(ApiException.class, () -> evaluator.hasPermission(auth, null, "AdminTask", "run"));
+    }
+
+    @Test
+    public void adminTask_run_returnsTrue_whenAdmin() {
+        // AdminAuthorizationService.isCurrentCallerAdmin() returns true → permission granted
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(1L).build());
+        doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, null, "AdminTask", "run")).isTrue();
+    }
+
+    // -------------------------------------------------------------------------
+    // TeamMember admin override — create
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void createTeamMember_asAdmin_notTeamOwner_allowed() {
+        // Admin user who is NOT owner of the team can create a team member via admin override
+        String teamName = "other-team";
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false); // NOT owner
+        doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin(); // IS admin
+        when(adminElevationService.getActiveElevation()).thenReturn(Optional.of(ACTIVE_ELEVATION));
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "create")).isTrue();
+        // the override is remembered for this team so only its audit entries are tagged
+        verify(elevationContextAccessor).mark(1L, teamName);
+    }
+
+    @Test
+    public void createTeamMember_asNonUserMachine_adminOverride_denied() {
+        // Machine clients (non-user) never receive the admin override.
+        // lenient() allows the stub to be declared as documentation without causing
+        // UnnecessaryStubbingException — the verify(never()) assertion below confirms
+        // that the stub is indeed never invoked.
+        String clientId = "svc-client";
+        setNonUserJwt(clientId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        // isCurrentCallerAdmin would return true if called, but isNonUser short-circuits first
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "any-team", "TeamMember", "create")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+    }
+
+    @Test
+    public void createApplicationTransfer_asAdmin_notOwner_still_denied() {
+        // Admin override applies only to TeamMember, not ApplicationTransfer.
+        // lenient() avoids UnnecessaryStubbingException: the stub is never called because
+        // the admin override is never consulted for ApplicationTransfer.
+        Long teamId = 99L;
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamId), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false);
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamId, "ApplicationTransfer", "create")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // TeamMember admin override — update
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void updateTeamMember_asAdmin_notTeamOwner_allowed() {
+        // Admin user who is NOT owner of the team can update a team member via admin override
+        String teamName = "other-team";
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false); // NOT owner
+        doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin(); // IS admin
+        when(adminElevationService.getActiveElevation()).thenReturn(Optional.of(ACTIVE_ELEVATION));
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "update")).isTrue();
+        verify(elevationContextAccessor).mark(1L, teamName);
+    }
+
+    @Test
+    public void updateApplicationTransfer_asAdmin_notOwner_still_denied() {
+        // Admin override applies only to TeamMember, not ApplicationTransfer.
+        Long teamId = 99L;
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamId), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false);
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamId, "ApplicationTransfer", "update")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // TeamMember admin override — delete
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void deleteTeamMember_asAdmin_notTeamOwner_allowed() {
+        // Admin user who is NOT owner of the team can delete a team member via admin override
+        String teamName = "other-team";
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false); // NOT owner
+        doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin(); // IS admin
+        when(adminElevationService.getActiveElevation()).thenReturn(Optional.of(ACTIVE_ELEVATION));
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "delete")).isTrue();
+        verify(elevationContextAccessor).mark(1L, teamName);
+    }
+
+    @Test
+    public void deleteTeamMember_asNonUserMachine_adminOverride_denied() {
+        // Machine clients (non-user) never receive the admin override for delete.
+        // lenient() allows the stub to be declared as documentation without causing
+        // UnnecessaryStubbingException — the verify(never()) assertion confirms the stub
+        // is never invoked because isNonUser short-circuits first.
+        String clientId = "svc-client";
+        setNonUserJwt(clientId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        // isCurrentCallerAdmin would return true if called, but isNonUser short-circuits first
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "any-team", "TeamMember", "delete")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+    }
+
+    @Test
+    public void deleteTeamMember_asAdmin_ownerCheckPassesFirst_adminNotCalled() {
+        // When the caller IS the team OWNER the owner check passes and isCurrentCallerAdmin is never called
+        String teamName = "team-a";
+        String externalId = "owner-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(3L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(3L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(true); // IS owner → admin check must be skipped
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "delete")).isTrue();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin override requires active elevation
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void createTeamMember_asAdmin_noActiveElevation_denied() {
+        // Admin user without an active elevation is denied the override
+        String teamName = "other-team";
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        when(registryService.verifyTeamMemberRoles(eq(teamName), eq(50L), eq(List.of(TeamMemberRole.OWNER))))
+                .thenReturn(false); // NOT owner
+        doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin(); // IS admin
+        when(adminElevationService.getActiveElevation()).thenReturn(Optional.empty()); // NO elevation
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, teamName, "TeamMember", "create")).isFalse();
+        verify(elevationContextAccessor, never()).mark(anyLong(), any());
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin override boundaries — only TeamMember is overridable
+    // -------------------------------------------------------------------------
+
+    @Test
+    void deleteTeam_asElevatedAdmin_notOwner_stillDenied() {
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        // verifyTeamMemberRoles is unstubbed → false (NOT owner); the admin stub must never be consulted
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "other-team", "Team", "delete")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+        verify(elevationContextAccessor, never()).mark(anyLong(), any());
+    }
+
+    @Test
+    void updateApplication_asElevatedAdmin_notOwner_stillDenied() {
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of());
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+        // verifyApplicationRoles is unstubbed → false (NOT owner/member)
+        lenient().doReturn(true).when(adminAuthorizationService).isCurrentCallerAdmin();
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        assertThat(evaluator.hasPermission(auth, "other-app", "Application", "update")).isFalse();
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+        verify(elevationContextAccessor, never()).mark(anyLong(), any());
+    }
+
+    @Test
+    void createTeamMember_asAdmin_notOnAuthorizedTeamsAllowlist_throwsBeforeOverride() {
+        // The environment allowlist is enforced before any permission, admin override included.
+        String externalId = "admin-user";
+        setUserJwt(externalId);
+
+        TeamView allowlistedTeam = TeamView.builder()
+                .members(List.of(TeamViewMember.builder().externalId("someone-else").build()))
+                .build();
+        when(registryService.getAuthorizedTeams()).thenReturn(List.of(allowlistedTeam));
+        when(registryService.getMemberByExternalId(externalId)).thenReturn(Member.builder().id(50L).build());
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> evaluator.hasPermission(auth, "other-team", "TeamMember", "create"));
+        assertThat(ex.getReason()).isEqualTo(ExceptionReason.NOT_IN_AUTHORIZED_TEAMS_LIST);
+        verify(adminAuthorizationService, never()).isCurrentCallerAdmin();
+        verify(elevationContextAccessor, never()).mark(anyLong(), any());
     }
 
     @Test
@@ -1272,7 +1573,7 @@ public class CustomPermissionEvaluatorTests {
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of());
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(1L).build());
+                .thenReturn(Member.builder().id(1L).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1295,10 +1596,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(true);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -1321,10 +1622,10 @@ public class CustomPermissionEvaluatorTests {
         TeamView team = TeamView.builder().members(List.of(teamMember)).build();
 
         when(registryService.getAuthorizedTeams()).thenReturn(List.of(team));
-        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(com.cvshealth.cap.registry.model.TeamMemberRole.OWNER)))
+        when(registryService.verifyTeamMemberRoles(teamName, memberId, List.of(TeamMemberRole.OWNER)))
                 .thenReturn(false);
         when(registryService.getMemberByExternalId(externalId))
-                .thenReturn(com.cvshealth.cap.registry.model.Member.builder().id(memberId).build());
+                .thenReturn(Member.builder().id(memberId).build());
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 

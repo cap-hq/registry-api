@@ -1,0 +1,12 @@
+meta {
+  name: Actuator
+  seq: 1
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  Spring Boot Actuator. `/health/liveness`, `/health/readiness` and `/info` are public; everything else requires an admin JWT (same check as `/api/v1/admin`). `X-Api-Secret` is not accepted on this chain.
+}
